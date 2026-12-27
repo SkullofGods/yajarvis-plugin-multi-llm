@@ -339,10 +339,10 @@ local function synthesize(name, req, s, ms)
   return {audio=audio,rate=24000}
 end
 
-local function speech(kind, req, test)
+local function speech(kind, req, test, started)
   local s, seen, all, queue, report = jarvis.settings, {}, {}, {}, {}
   local now = jarvis.now()
-  local deadline = now + (test and 18000 or 27500)
+  local deadline = (started or now) + (test and 18000 or 27500)
   local first = kind=='stt' and 'Groq Whisper Turbo' or 'Gemini 2.5 Flash TTS'
   for i=1,3 do
     local name = s[kind..i] or (i==1 and first or 'Выкл')

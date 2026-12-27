@@ -1,7 +1,7 @@
 {
   "id": "multi-llm",
   "name": "Multi LLM",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "kind": "lua",
   "main": "main.lua",
   "api": 1,

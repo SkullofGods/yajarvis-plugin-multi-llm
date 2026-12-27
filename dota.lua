@@ -19,7 +19,17 @@ local function clip_command(text)
   local hero=normalized:match('^реплика дота (.+)$') or normalized:match('^дота реплика (.+)$')
   if hero and clips[hero] then return 'Реплика Дота: '..hero end
 end
+local actors={['dota-pudge']='pudge',['dota-windranger']='windranger'}
+local function private_voices()
+  local list=voices()
+  if trim(jarvis.settings.vault_token)~='' then
+    table.insert(list,2,{id='dota-windranger',name='Windranger',note='Dota · OpenVoice на VPS · русский'})
+    table.insert(list,2,{id='dota-pudge',name='Pudge',note='Dota · OpenVoice на VPS · русский'})
+  end
+  return list
+end
 local function clip_speak(req)
+  local started=jarvis.now()
   local hero=trim(req.text):match('^Реплика Дота: (.+)$')
   if hero and clips[hero] then
     local ok,clip=pcall(vault,'/clip/'..clips[hero])
@@ -28,5 +38,21 @@ local function clip_speak(req)
     end
     req.text='Реплика недоступна. Проверьте личное хранилище.'
   end
-  return speech('tts',req,false)
+  local actor=actors[trim(req.voice)]
+  local token=trim(jarvis.settings.vault_token)
+  if actor and token~='' then
+    local length=utf8.len(req.text)
+    if length and length<=240 then
+      local ok,audio=pcall(post,vault_url..'/speak',{
+        headers={Authorization='Bearer '..token,['Content-Type']='application/json'},
+        body=jarvis.json.encode({hero=actor,text=req.text}),response_encoding='base64'},19500)
+      if ok and type(audio)=='string' and #audio>=4 and #audio%4==0 then
+        return {audio=audio,rate=24000}
+      end
+      jarvis.log('Голос VPS недоступен, переключаюсь на резервную озвучку.')
+    else
+      jarvis.log('Длинная реплика, использую резервную озвучку.')
+    end
+  end
+  return speech('tts',req,false,started)
 end
