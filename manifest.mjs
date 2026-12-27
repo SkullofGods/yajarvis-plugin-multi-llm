@@ -24,8 +24,8 @@ for(let i=1;i<=6;i++) {
   const section = i===1?'Основная модель':`Резерв ${i-1}`;
   settings.push(
     {section,key:`route${i}`,type:'select',label:'Сервис и модель',options,default:options[i===1?1:0]},
-    {section,key:`model${i}`,type:'text',label:'Свой ID модели (необязательно)',hint:'Заменяет выбранный ID у того же сервиса. При смене сервиса очистите поле.',default:''},
-    {section,key:`tools${i}`,type:'bool',label:'Инструменты YaJarvis',hint:'Выключите для моделей без поддержки вызова функций.',default:true});
+    {section,key:`model${i}`,type:'text',label:'Свой ID модели',hint:'При смене сервиса очистите поле.',default:''},
+    {section,key:`tools${i}`,type:'bool',label:'Инструменты YaJarvis',default:true});
 }
 // PluginCollection renders a browser link for row.url. These are help links only,
 // never HTTP destinations or credentials used by the Lua runtime.
@@ -75,7 +75,7 @@ settings.push(
 const stt='Распознавание (STT)', tts='Озвучка (TTS)';
 for(const [section,kind,models] of [
   [stt,'stt',['Groq Whisper Turbo','Groq Whisper V3','Cloudflare Whisper']],
-  [tts,'tts',['Gemini 2.5 Flash TTS','Gemini 3.1 Flash TTS','Gemini 3.8 Flash TTS','Azure Speech']]
+  [tts,'tts',['Gemini 2.5 Flash TTS','СВОЙ','Gemini 3.1 Flash TTS','Gemini 3.8 Flash TTS','Azure Speech']]
 ]) {
   for(let i=1;i<=3;i++) settings.push({section,key:kind+i,label:i===1?'Основной сервис':`Резерв ${i-1}`,type:'select',options:[...models,'Выкл'],default:i===1?models[0]:'Выкл'});
 }
@@ -96,13 +96,15 @@ for(const field of passwords) {
   field.hint=guide;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.10.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.11.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts','events','commands'],permissions:['network','plugins','events','commands'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com','192.168.0.0/16','10.0.0.0/8','172.16.0.0/12'],
   actions:[{id:'routercheap-models',label:'GPT в RouterCheap'},{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 manifest.actions.push({id:'quiet-status',label:'Шёпот: последний ответ'});
+settings.push({section:tts,key:'router_tts_key',type:'password',label:'СВОЙ · ключ RouterCheap TTS',default:'',hint:'Отдельный sk-… с router.cheap/keys. Голос выберите в «Голос Gemini».'},
+  {section:tts,key:'router_tts_model',type:'text',label:'СВОЙ · ID модели RouterCheap',default:'gemini-3.8-flash-lite-tts',hint:'Только PCM16 mono 24 кГц.'});
 const section='Личное хранилище';
 settings.push({section,key:'vault_ip',type:'text',label:'IPv4 сервера WireGuard',default:'',hint:'Только доверенная частная сеть. Порт 18765.'},
   {section,key:'vault_token',type:'password',label:'Токен каталога WireGuard',default:''},

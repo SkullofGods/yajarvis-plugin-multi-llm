@@ -172,3 +172,27 @@ assert(p.speak({text='Готово',voice='lib-studio_7'}).audio=='AAE=')
 assert(calls[#calls].opts.body.generation_config.speech_config[1].voice=='studio_7')
 assert(#p.voices()==40 and #calls==n+5)
 print('PASS: per-profile selection, remote listing, fallback and no catalog request during speech')
+local own={tts1='СВОЙ',router_tts_key='voice-only',key_routercheap='chat-only',gemini_voice='Kore',
+  whisper_mode=true,key_groq='stt-only'}
+jarvis.settings=own;p.configure(own)
+jarvis.norm=function(t)return t end
+jarvis.plugins={call=function()return {ok=true,result={quiet=true,gain=20,ranger=true}} end}
+assert(#p.voices()==37)
+local binary={ok=true,body_base64='AID/f+gD'}
+responses={binary,{ok=true,body={text='ответь шепотом'}},binary}
+local normal=p.speak({text='Привет',voice='gem-Aoede'})
+local call=calls[#calls]
+assert(normal.rate==24000 and normal.audio==binary.body_base64)
+assert(call.url=='https://router.cheap/v1/audio/speech' and call.opts.headers.Authorization=='Bearer voice-only')
+assert(call.opts.body.model=='gemini-3.8-flash-lite-tts' and call.opts.body.voice=='Aoede' and call.opts.body.response_format=='pcm')
+assert(call.opts.body.input=='Привет' and call.opts.body.instructions==nil and not call.opts.headers['x-goog-api-key'])
+p.transcribe(wav)
+local soft=p.speak({text='Четыре',voice='gem-Puck'})
+assert(soft.audio=='ZuaZGcgA' and calls[#calls].opts.body.voice=='Kore' and calls[#calls].opts.body.instructions:find('шёпотом'))
+local prior=#calls
+own.router_tts_key=nil;own.key_gemini='other';p.configure(own)
+assert(p.panel_action({action='check-tts'}).message:find('нет ключа') and #calls==prior)
+own.router_tts_key='voice-only';own.tts2='Gemini 2.5 Flash TTS';p.configure(own)
+responses={fail,gem};assert(p.speak({voice='gem-Puck',text='test'}).audio==pcm.data)
+assert(calls[#calls-1].url==call.url and calls[#calls].opts.headers['x-goog-api-key']=='other')
+print('PASS: custom RouterCheap TTS, isolated key, raw PCM, quiet instructions and fallback')

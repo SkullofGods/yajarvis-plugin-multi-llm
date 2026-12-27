@@ -8,7 +8,7 @@ class VaultTest(unittest.TestCase):
     def test_access(self):
         with HTTPServer(('127.0.0.1',0),Handler) as srv:
             srv.auth=b'Bearer test'
-            srv.catalog=Path('voices.json')
+            srv.catalog=Path(__file__).with_name('voices.json')
             srv.peer='127.0.0.1'
             def get(path,auth='Bearer test'):
                 t=Thread(target=srv.handle_request)

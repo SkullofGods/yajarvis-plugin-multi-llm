@@ -296,10 +296,14 @@ local fantasy = {
 }
 local studio = 'Kore Puck Charon Fenrir Aoede Leda Orus Zephyr Sulafat Schedar Callirrhoe Autonoe Enceladus Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager'
 local extended = 'Gemini 3.8 Flash TTS'
+local custom_tts='СВОЙ'
+local function gemini_voice(engine)
+  return engine==custom_tts or engine:match('^Gemini ')
+end
 local function enabled(s, name)
   for i=1,3 do
     local engine=s['tts'..i] or (i==1 and 'Gemini 2.5 Flash TTS' or 'Выкл')
-    if engine==name or (name=='Gemini' and engine:match('^Gemini ')) then return true end
+    if engine==name or (name=='Gemini' and gemini_voice(engine)) then return true end
   end
 end
 
@@ -388,7 +392,8 @@ local function synthesize(name, req, s, ms)
       body='<speak version="1.0" xml:lang="ru-RU"><voice name="'..voice..'">'..text..'</voice></speak>',
       response_encoding='base64'}, ms)
   else
-    local key = trim(s.key_gemini)
+    local custom=name==custom_tts
+    local key = trim(custom and (s.router_tts_key or '') or s.key_gemini)
     if key == '' then return nil, 'нет ключа' end
     local model = name=='Gemini 2.5 Flash TTS' and 'gemini-2.5-flash-preview-tts' or 'gemini-3.1-flash-tts-preview'
     local style = styles[s.voice_style] or ''
@@ -402,7 +407,20 @@ local function synthesize(name, req, s, ms)
       voice='Kore'
       style='Читай разборчивым сценическим шёпотом, как следопытка в ночном лесу. Сохраняй ровный уровень записи и чёткие согласные.'
     end
-    if name==extended then
+    if custom then
+      local id=trim(s.router_tts_model)
+      if id=='' then id='gemini-3.8-flash-lite-tts' end
+      if not id:match('^[%w_.%-]+$') or #id>128 then return nil,'проверьте ID модели' end
+      if (utf8.len(req.text) or 4097)>4096 then return nil,'текст длиннее 4096 символов' end
+      local payload={model=id,input=req.text,voice=voice,response_format='pcm'}
+      if style~='' and id~='gemini-3.8-flash-tts' then payload.instructions=style end
+      audio,err=post('https://router.cheap/v1/audio/speech',{
+        headers={Authorization='Bearer '..key,['Content-Type']='application/json'},
+        body=jarvis.json.encode(payload),response_encoding='base64'},ms)
+      if audio and (audio:sub(1,4)=='SUQz' or audio:sub(1,4)=='T2dn' or audio:sub(1,3)=='eyJ') then
+        return nil,'ожидался PCM16, проверьте модель'
+      end
+    elseif name==extended then
       local library=selected:match('^lib%-([%w_.%-]+)$')
       local part={type='text',text=req.text}
       if style~='' and not library then part.annotations={{type='speech_metadata',style=style}} end
@@ -479,7 +497,7 @@ local function speech(kind, req, test, started)
     end
     for i,name in ipairs(queue) do
       if (prefix=='lib' and name==extended) or (prefix=='az' and name=='Azure Speech')
-        or ((prefix=='gem' or prefix=='rpg' or prefix=='vault') and name:match('^Gemini ')) then
+        or ((prefix=='gem' or prefix=='rpg' or prefix=='vault') and gemini_voice(name)) then
         table.remove(queue,i); table.insert(queue,1,name); break
       end
     end
@@ -623,13 +641,17 @@ local function speak_turn(req,render)
   end
   local deadline=start+27000
   local s=jarvis.settings
-  if mode.ranger and enabled(s,'Gemini') and trim(s.key_gemini)~='' then
+  if mode.ranger and enabled(s,'Gemini') then
     for i=1,3 do
       local name=s['tts'..i] or (i==1 and 'Gemini 2.5 Flash TTS' or '')
-      if name:match('^Gemini ') and (cooldown[name] or 0)<=start then
+      local key=name==custom_tts and (s.router_tts_key or '') or s.key_gemini
+      if gemini_voice(name) and trim(key)~='' and (cooldown[name] or 0)<=start then
         local ok,r,reason=pcall(synthesize,name,{text=req.text,voice='gem-Kore',ranger=true},s,8500)
         local converted=ok and r and process(r,'Следопытка')
         if converted then return converted end
+        if reason=='HTTP 429' or reason=='HTTP 401' or reason=='HTTP 403' then
+          cooldown[name]=jarvis.now()+(tonumber(s.pause) or 45)*1000
+        end
         diagnostic('Следопытка: '..(ok and reason or 'нет пригодного звука')..'. Пробую голос профиля.')
         break
       end
