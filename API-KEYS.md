@@ -10,6 +10,7 @@
 | Cloudflare | Create Token → Workers AI с правом запуска моделей · LLM и STT | [Где получить ↗](https://dash.cloudflare.com/profile/api-tokens) |
 | Cloudflare · Account ID | В обзоре аккаунта скопируйте Account ID, не Zone ID | [Где получить ↗](https://dash.cloudflare.com/) |
 | OpenCode | Console → рабочее пространство → API Keys | [Где получить ↗](https://opencode.ai/console) |
+| RouterCheap | Ключ проекта sk-… с router.cheap. Сохраните и нажмите «GPT в RouterCheap» | [Где получить ↗](https://router.cheap/keys) |
 | Azure Speech | Ресурс Speech → Ключи и конечная точка → ключ и регион | [Где получить ↗](https://portal.azure.com/) |
 | OpenAI | Create new secret key · нужен доступ к API | [Где получить ↗](https://platform.openai.com/api-keys) |
 | DeepSeek | API keys → Create new API key | [Где получить ↗](https://platform.deepseek.com/api_keys) |

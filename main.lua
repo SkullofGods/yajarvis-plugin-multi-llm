@@ -5,6 +5,7 @@ local endpoints = {
   OpenRouter = 'openrouter.ai/api/v1',
   Cloudflare = 'api.cloudflare.com/client/v4/accounts/ACCOUNT/ai/v1',
   OpenCode = 'opencode.ai/inference/openai/v1',
+  RouterCheap = 'router.cheap/v1',
   OpenAI = 'api.openai.com/v1',
   DeepSeek = 'api.deepseek.com/v1',
   Mistral = 'api.mistral.ai/v1',
@@ -23,6 +24,7 @@ local endpoints = {
 }
 
 local cooldown = {}
+local routercheap_models, single_gpt
 local function trim(s)
   if type(s) ~= 'string' then return '' end
   return (s:gsub('^%s+', ''):gsub('%s+$', ''))
@@ -40,7 +42,8 @@ local function routes(s, report)
       local key = trim(s['key_'..(provider or ''):lower()])
       local account = trim(s.account)
       local issue
-      if not base or model == 'свой ID' or #model > 256 or model:find('%s') then
+      local auto=provider=='RouterCheap' and model=='Единственная GPT' and custom==''
+      if not base or model == 'свой ID' or #model > 256 or (not auto and model:find('%s')) then
         issue = 'нужен ID модели'
       elseif provider == 'Cloudflare' and (#account ~= 32 or not account:match('^%x+$')) then
         issue = 'проверьте Account ID'
@@ -55,7 +58,7 @@ local function routes(s, report)
       else
         seen[provider..'/'..model] = true
         if provider == 'Cloudflare' then base = base:gsub('ACCOUNT', account) end
-        list[#list+1] = {i=i, label=label, model=model, key=key, provider=provider,
+        list[#list+1] = {i=i, label=label, model=model, key=key, provider=provider, auto=auto,
           url='https://'..base..'/chat/completions', tools=s['tools'..i] ~= false}
       end
     end
@@ -112,11 +115,20 @@ local function recent(messages, turns)
 end
 
 local function request(r, req, ms, test)
+  local start=jarvis.now()
+  if r.auto then
+    if not single_gpt or test then
+      if ms<2000 then return nil,'мало времени для каталога' end
+      local result=routercheap_models({},math.min(3500,ms-1000))
+      if not result.prompt then return nil,result.message end
+      if #result.prompt.options~=1 then return nil,'несколько GPT, задайте ID' end
+    end
+    r.model=single_gpt
+  end
   local headers = {['Content-Type']='application/json'}
   if r.key ~= '' then headers.Authorization = 'Bearer '..r.key end
   local body = {messages=req.messages, model=r.model, stream=false}
   if r.tools and req.tools and #req.tools > 0 then body.tools = req.tools end
-  local start=jarvis.now()
   local function send(payload)
     local encoded=jarvis.json.encode(payload)
     local left=ms-(jarvis.now()-start)
@@ -465,8 +477,40 @@ local function speech(kind, req, test, started)
   error(kind..': '..info)
 end
 
+routercheap_models=function(req,timeout)
+  if req.step=='model-id' then
+    local id=trim(req.value)
+    if #id>120 or not id:match('^[%w_.:/%-]+$') then return {message='Некорректный ID'} end
+    return {message='Выберите «RouterCheap | свой ID» и вставьте в поле «Свой ID модели»: '..id}
+  end
+  local key=trim(jarvis.settings.key_routercheap)
+  if key=='' then return {message='Сначала сохраните API-ключ RouterCheap.'} end
+  local ok,res=pcall(jarvis.fetch,'https://'..endpoints.RouterCheap..'/models',{
+    method='GET',headers={Authorization='Bearer '..key},timeout_ms=timeout or 8000})
+  if not ok then return {message='Не удалось получить каталог RouterCheap. Проверьте подключение.'} end
+  if not res.ok then return {message='RouterCheap: HTTP '..tostring(tonumber(res.status) or 0)} end
+  local decoded,data=pcall(jarvis.json.decode,res.body)
+  if not decoded or type(data)~='table' or type(data.data)~='table' then return {message='Неверный формат каталога'} end
+  local options,seen={},{}
+  for _,item in ipairs(data.data) do
+    local id=type(item)=='table' and trim(item.id) or ''
+    local lower=id:lower()
+    if #id<=120 and id:match('^[%w_.:/%-]+$') and lower:find('gpt%-%d') and not seen[id]
+      and not lower:find('transcribe') and not lower:find('audio') and not lower:find('tts') and not lower:find('realtime') then
+      options[#options+1]={value=id,label=id}
+      seen[id]=true
+      if #options==100 then break end
+    end
+  end
+  single_gpt=#options==1 and options[1].value or nil
+  if #options==0 then return {message='В каталоге этого ключа нет моделей GPT.'} end
+  table.sort(options,function(a,b) return a.value<b.value end)
+  return {prompt={step='model-id',type='select',label='GPT в RouterCheap · выберите, чтобы узнать ID',options=options}}
+end
+
 local function configure(settings)
   cooldown = {}
+  single_gpt=nil
   active_voice=nil
   local list = routes(settings, {})
   jarvis.status('Настроено LLM: '..#list..' · STT и TTS проверяются отдельно')
@@ -480,6 +524,7 @@ return {
   speak = function(req) return speech('tts',req,false) end,
   voices = voices,
   panel_action = function(req)
+    if req.action=='routercheap-models' then return routercheap_models(req) end
     if req.action=='check-vault' and vault_url then
       if trim(jarvis.settings.vault_token)=='' then return {message='Введите токен хранилища и сохраните настройки.'} end
       local ok,data=pcall(vault,'')

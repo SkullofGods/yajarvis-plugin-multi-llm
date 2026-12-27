@@ -9,6 +9,7 @@ const presets = {
   OpenRouter: ['openrouter/free','openrouter/auto'],
   Cloudflare: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/meta/llama-3.1-8b-instruct-fast','@cf/openai/gpt-oss-20b'],
   OpenCode: ['mimo-v2.6-flash-free','deepseek-v4.1-flash-free','iceman-free','hy4-flash-free','flint-v1.1-free','nemotron-3.5-lightning-free','nemotron-3.5-super-vl-free'],
+  RouterCheap: ['Единственная GPT','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-luna','gpt-6-sol','gpt-5.6-luna','gpt-5.6-sol','gpt-5.6-terra','gpt-5.5'],
   OpenAI: ['gpt-4.1-mini','gpt-4o-mini','gpt-5-mini'], DeepSeek: ['deepseek-chat','deepseek-v4-flash'],
   Mistral: ['mistral-small-latest','mistral-large-latest'], xAI: ['grok-4-fast-non-reasoning'],
   Cerebras: ['gpt-oss-120b'], Together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo'],
@@ -35,6 +36,7 @@ const help = {
   Cloudflare: ['https://dash.cloudflare.com/profile/api-tokens','Create Token → Workers AI с правом запуска моделей · LLM и STT'],
   'Cloudflare · Account ID': ['https://dash.cloudflare.com/','В обзоре аккаунта скопируйте Account ID, не Zone ID'],
   OpenCode: ['https://opencode.ai/console','Console → рабочее пространство → API Keys'],
+  RouterCheap: ['https://router.cheap/keys','Ключ проекта sk-… с router.cheap. Сохраните и нажмите «GPT в RouterCheap»'],
   'Azure Speech': ['https://portal.azure.com/','Ресурс Speech → Ключи и конечная точка → ключ и регион'],
   OpenAI: ['https://platform.openai.com/api-keys','Create new secret key · нужен доступ к API'],
   DeepSeek: ['https://platform.deepseek.com/api_keys','API keys → Create new API key'],
@@ -62,7 +64,7 @@ settings.push({section:'Где получить API-ключи',key:'key_directo
   fields:[{key:'name',label:'Сервис',type:'text'},{key:'guide',label:'Где получить',type:'text'},{key:'url',label:'Ссылка на сайт',type:'text'}],
   max_items:directory.length,default:directory});
 for (const [i,name] of Object.keys(endpoints).entries()) {
-  const section = i<5?'Ключи основных сервисов':'Ключи других сервисов';
+  const section = i<6?'Ключи основных сервисов':'Ключи других сервисов';
   settings.push({section,key:`key_${name.toLowerCase()}`,type:'password',label:name+(name==='Cloudflare'?' · Workers AI Token':name==='OpenCode'?' · ключ Console (доступ зависит от тарифа)':' · API-ключ'),default:''});
   if(name==='Cloudflare') settings.push({section,key:'account',type:'password',label:'Cloudflare · Account ID (32 символа)',default:''});
 }
@@ -93,11 +95,11 @@ for(const field of passwords) {
   field.hint=`${guide}. Ссылка ↗ в разделе «Где получить API-ключи» (${new URL(url).hostname}).`;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.7.1',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.8.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
-  actions:[{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
+  actions:[{id:'routercheap-models',label:'GPT в RouterCheap'},{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 writeFileSync('plugin.json',JSON.stringify(manifest,null,2)+'\n');
 writeFileSync('API-KEYS.md','# Где получить API-ключи\n\nВойдите в нужный сервис. Вставьте ключ без `Bearer` и кавычек в поле пароля Multi LLM, не в справочник. Для Azure Speech поле ключа находится в разделе «Озвучка (TTS)».\n\n| Сервис | Действие | Ссылка |\n|---|---|---|\n'+directory.map(({name,guide,url})=>`| ${name} | ${guide} | [Где получить ↗](${url}) |`).join('\n')+'\n');

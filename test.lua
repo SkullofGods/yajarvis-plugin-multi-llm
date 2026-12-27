@@ -127,6 +127,31 @@ assert(prompt():find('видеокассете'))
 s.voice_style='Свой стиль'; assert(prompt():find('сонный ведущий'))
 s.voice_style='Обычная'; assert(prompt()=='Прочитай вслух дословно:\nЧайник включён.')
 print('PASS: Gemini voice, preset, custom and neutral delivery')
+
+jarvis.settings={route1='RouterCheap | gpt-6.3-astra',key_routercheap='mock-router',key_openai='mock-direct'}
+p.configure(jarvis.settings)
+responses={{ok=true,body={data={{id='gpt-image-2'},{id='gpt-4o-mini-transcribe'},{id='gpt-6.3-astra'}}}},
+  {ok=true,body={choices={{message=good}}}}}
+local menu=p.panel_action({action='routercheap-models'}).prompt
+assert(#menu.options==1 and menu.options[1].value=='gpt-6.3-astra')
+assert(calls[#calls].url=='https://router.cheap/v1/models')
+assert(p.chat(req)=='OK')
+local c=calls[#calls]
+assert(c.url=='https://router.cheap/v1/chat/completions' and c.opts.headers.Authorization=='Bearer mock-router')
+assert(c.opts.body.model=='gpt-6.3-astra' and c.opts.body.tools==req.tools)
+print('PASS: RouterCheap chat, model filtering, provider key isolation')
+jarvis.settings.route1='RouterCheap | Единственная GPT'
+p.configure(jarvis.settings)
+local reply={ok=true,body={choices={{message=good}}}}
+responses={{ok=true,body={data={{id='gpt-5.5'}}}},reply,reply}
+assert(p.chat(req)=='OK' and calls[#calls].opts.body.model=='gpt-5.5')
+assert(p.chat(req)=='OK' and #responses==0)
+p.configure(jarvis.settings)
+responses={{ok=true,body={data={{id='gpt-5.5'},{id='gpt-6-astra'}}}},reply}
+assert(p.chat(req)~='OK' and #responses==1)
+print('PASS: single GPT lookup, cache reset, no guessing on ambiguous catalog')
+jarvis.settings=s
+p.configure(s)
 local n=#calls
 assert(#p.voices()==40 and #calls==n)
 s.tts3='Gemini 3.8 Flash TTS'
