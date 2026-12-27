@@ -72,7 +72,7 @@ settings.push(
 const stt='Распознавание (STT)', tts='Озвучка (TTS)';
 for(const [section,kind,models] of [
   [stt,'stt',['Groq Whisper Turbo','Groq Whisper V3','Cloudflare Whisper']],
-  [tts,'tts',['Gemini 2.5 Flash TTS','Gemini 3.1 Flash TTS','Azure Speech']]
+  [tts,'tts',['Gemini 2.5 Flash TTS','Gemini 3.1 Flash TTS','Gemini 3.8 Flash TTS','Azure Speech']]
 ]) {
   for(let i=1;i<=3;i++) settings.push({section,key:kind+i,label:i===1?'Основной сервис':`Резерв ${i-1}`,type:'select',options:[...models,'Выкл'],default:i===1?models[0]:'Выкл'});
 }
@@ -92,7 +92,7 @@ for(const field of passwords) {
   field.hint=`${guide}. Ссылка ↗ в разделе «Где получить API-ключи» (${new URL(url).hostname}).`;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.3.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.4.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],

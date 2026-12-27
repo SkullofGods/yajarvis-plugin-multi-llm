@@ -102,3 +102,23 @@ assert(prompt():find('видеокассете'))
 s.voice_style='Свой стиль'; assert(prompt():find('сонный ведущий'))
 s.voice_style='Обычная'; assert(prompt()=='Прочитай вслух дословно:\nЧайник включён.')
 print('PASS: Gemini voice, preset, custom and neutral delivery')
+local n=#calls
+assert(#p.voices()==40 and #calls==n)
+s.tts3='Gemini 3.8 Flash TTS'
+local remote={id='studio_7',display_name='Test'}
+responses={{ok=true,body={voices={remote,remote}}},gem,gem,
+  {ok=true,body={steps={{type='model_output',content={{type='audio',data='AAE='}}}}}},fail}
+local catalog=p.voices()
+assert(#catalog==41 and catalog[41].id=='lib-studio_7')
+assert(calls[#calls].url:find('/v1beta/voices',1,true))
+for _,id in ipairs({'rpg-orc','gem-Puck'}) do
+  p.speak({text='Готово',voice=id})
+  local body=calls[#calls].opts.body
+  local prompt=body.contents[1].parts[1].text
+  assert((prompt:find('орк')~=nil)==(id=='rpg-orc'))
+  assert(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName==(id=='rpg-orc' and 'Algenib' or 'Puck'))
+end
+assert(p.speak({text='Готово',voice='lib-studio_7'}).audio=='AAE=')
+assert(calls[#calls].opts.body.generation_config.speech_config[1].voice=='studio_7')
+assert(#p.voices()==40 and #calls==n+5)
+print('PASS: per-profile selection, remote listing, fallback and no catalog request during speech')

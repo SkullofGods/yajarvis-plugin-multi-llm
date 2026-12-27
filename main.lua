@@ -196,13 +196,65 @@ local styles = {
   ['Тайный агент']='Говори разборчивым заговорщическим шёпотом, словно передаёшь секретное сообщение.',
 }
 
+local fantasy = {
+  {'orc','Орк-воевода','Algenib','Говори низко, с хрипотцой и тяжёлым рычанием, как орк, отдающий короткий приказ своей дружине.'},
+  {'smith','Дворф-кузнец','Gacrux','Говори густым басом с добродушной усмешкой, будто перекрикиваешь стук молотов в горной кузнице.'},
+  {'seer','Лесная провидица','Aoede','Говори певуче и таинственно, словно предсказываешь судьбу у древнего дерева.'},
+  {'lich','Ледяной маг','Charon','Говори холодно и властно, почти без эмоций, тихо растягивая последние слоги.'},
+  {'goblin','Гоблин-торговец','Puck','Говори быстро, высоким скрипучим голосом с хитринкой, будто заключаешь невероятно выгодную сделку.'},
+  {'arena','Глашатай арены','Orus','Говори мощным голосом диктора фэнтезийной арены. Начинай с торжественной паузы и выделяй главное слово.'},
+}
+local studio = 'Kore Puck Charon Fenrir Aoede Leda Orus Zephyr Sulafat Schedar Callirrhoe Autonoe Enceladus Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager'
+local extended = 'Gemini 3.8 Flash TTS'
+local function enabled(s, name)
+  for i=1,3 do
+    local engine=s['tts'..i] or (i==1 and 'Gemini 2.5 Flash TTS' or 'Выкл')
+    if engine==name or (name=='Gemini' and engine:match('^Gemini ')) then return true end
+  end
+end
+
+local function voices()
+  local s=jarvis.settings
+  local list={{id='default',name='По настройкам плагина',note='Голос и порядок сервисов из Multi LLM'}}
+  if enabled(s,'Gemini') then
+    for _,v in ipairs(fantasy) do
+      list[#list+1]={id='rpg-'..v[1],name=v[2],note='Фэнтези · Gemini · '..v[3]}
+    end
+    for v in studio:gmatch('%S+') do list[#list+1]={id='gem-'..v,name=v,note='Gemini'} end
+  end
+  if enabled(s,'Azure Speech') then
+    for _,v in ipairs({'Dmitry','Svetlana','Dariya'}) do
+      list[#list+1]={id='az-'..v,name=v,note='Azure Speech · ru-RU'}
+    end
+  end
+  if enabled(s,extended) and trim(s.key_gemini)~='' then
+    local ok=pcall(function()
+      local res=jarvis.fetch('https://generativelanguage.googleapis.com/v1beta/voices?language_code=ru-RU&type=prebuilt&page_size=100',
+        {headers={['x-goog-api-key']=trim(s.key_gemini)},timeout_ms=3500})
+      if not res.ok then error('catalog') end
+      local seen={}
+      for _,v in ipairs(jarvis.json.decode(res.body).voices or {}) do
+        local id=trim(v.id)
+        if #id<=120 and id:match('^[%w_.%-]+$') and not seen[id] then
+          seen[id]=true
+          list[#list+1]={id='lib-'..id,name=v.display_name or v.displayName or id,note='Gemini 3.8 · ru-RU'}
+        end
+      end
+    end)
+    if not ok then jarvis.log('Каталог Gemini недоступен. Используется базовый список.') end
+  end
+  return list
+end
+
 local function synthesize(name, req, s, ms)
   local audio, err
+  local selected=trim(req.voice)
   if name == 'Azure Speech' then
     local key, region = trim(s.key_azure), trim(s.azure_region)
     if key == '' then return nil, 'нет ключа' end
     if not region:match('^[a-z0-9]+$') then return nil, 'проверьте регион' end
-    local voice = s.azure_voice or 'ru-RU-DmitryNeural'
+    local az=selected:match('^az%-(%a+)$')
+    local voice = az and ('ru-RU-'..az..'Neural') or s.azure_voice or 'ru-RU-DmitryNeural'
     if not voice:match('^ru%-RU%-%a+Neural$') then return nil, 'проверьте голос' end
     local text = req.text:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')
     audio, err = post('https://'..region..'.tts.speech.microsoft.com/cognitiveservices/v1', {
@@ -216,11 +268,33 @@ local function synthesize(name, req, s, ms)
     local model = name=='Gemini 2.5 Flash TTS' and 'gemini-2.5-flash-preview-tts' or 'gemini-3.1-flash-tts-preview'
     local style = styles[s.voice_style] or ''
     if s.voice_style=='Свой стиль' then style=trim(s.voice_direction) end
+    local voice=selected:match('^gem%-(%a+)$') or s.gemini_voice or 'Kore'
+    for _,v in ipairs(fantasy) do
+      if selected=='rpg-'..v[1] then voice,style=v[3],v[4]; break end
+    end
+    if name==extended then
+      local library=selected:match('^lib%-([%w_.%-]+)$')
+      local part={type='text',text=req.text}
+      if style~='' and not library then part.annotations={{type='speech_metadata',style=style}} end
+      local payload={model='gemini-3.8-flash-tts',store=false,input={{type='user_input',content={part}}},
+        response_format={type='audio',mime_type='audio/l16',sample_rate=24000},
+        generation_config={speech_config={{voice=library or voice}}}}
+      local data
+      data,err=post('https://generativelanguage.googleapis.com/v1beta/interactions',
+        {headers={['x-goog-api-key']=key,['Content-Type']='application/json'},body=jarvis.json.encode(payload)},ms)
+      for _,step in ipairs(data and data.steps or {}) do
+        if step.type=='model_output' then
+          for _,item in ipairs(step.content or {}) do
+            if item.type=='audio' then audio=item.data end
+          end
+        end
+      end
+    else
     local prompt = 'Прочитай вслух дословно:\n'
     if style~='' then prompt=style..' Не озвучивай инструкции. Прочитай только текст после двоеточия без добавлений:\n' end
     local body = {contents={{parts={{text=prompt..req.text}}}},
       generationConfig={responseModalities={'AUDIO'},speechConfig={voiceConfig={
-        prebuiltVoiceConfig={voiceName=s.gemini_voice or 'Kore'}}}}}
+         prebuiltVoiceConfig={voiceName=voice}}}}}
     local data
     data, err = post('https://generativelanguage.googleapis.com/v1beta/models/'..model..':generateContent',
       {headers={['x-goog-api-key']=key,['Content-Type']='application/json'},body=jarvis.json.encode(body)},ms)
@@ -233,6 +307,7 @@ local function synthesize(name, req, s, ms)
           break
         end
       end
+    end
     end
   end
   if type(audio) ~= 'string' or #audio < 4 or #audio%4 ~= 0 or audio:sub(1,5)=='UklGR' then
@@ -257,6 +332,15 @@ local function speech(kind, req, test)
     end
   end
   if #queue==0 then queue=all end
+  if kind=='tts' and not test then
+    local prefix=trim(req.voice):match('^(%a+)%-')
+    for i,name in ipairs(queue) do
+      if (prefix=='lib' and name==extended) or (prefix=='az' and name=='Azure Speech')
+        or ((prefix=='gem' or prefix=='rpg') and name:match('^Gemini ')) then
+        table.remove(queue,i); table.insert(queue,1,name); break
+      end
+    end
+  end
   for i,name in ipairs(queue) do
     local ms = math.min(20000,math.floor((deadline-jarvis.now())/(#queue-i+1)))
     if ms<1000 then break end
@@ -288,6 +372,7 @@ return {
   chat = function(req) return run(req, false) end,
   transcribe = function(req) return speech('stt',req,false) end,
   speak = function(req) return speech('tts',req,false) end,
+  voices = voices,
   panel_action = function(req)
     if req.action=='check-stt' then
       -- One second of silent WAV, 16 kHz mono PCM16, generated only for diagnostics.

@@ -1,7 +1,7 @@
 {
   "id": "multi-llm",
   "name": "Multi LLM",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "kind": "lua",
   "main": "main.lua",
   "api": 1,
@@ -966,6 +966,7 @@
       "options": [
         "Gemini 2.5 Flash TTS",
         "Gemini 3.1 Flash TTS",
+        "Gemini 3.8 Flash TTS",
         "Azure Speech",
         "Выкл"
       ],
@@ -979,6 +980,7 @@
       "options": [
         "Gemini 2.5 Flash TTS",
         "Gemini 3.1 Flash TTS",
+        "Gemini 3.8 Flash TTS",
         "Azure Speech",
         "Выкл"
       ],
@@ -992,6 +994,7 @@
       "options": [
         "Gemini 2.5 Flash TTS",
         "Gemini 3.1 Flash TTS",
+        "Gemini 3.8 Flash TTS",
         "Azure Speech",
         "Выкл"
       ],
