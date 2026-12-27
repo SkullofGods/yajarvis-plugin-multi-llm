@@ -213,10 +213,30 @@ local function enabled(s, name)
   end
 end
 
+local vault_url = nil
+local active_voice
+local function vault(path)
+  local token=trim(jarvis.settings.vault_token)
+  if not vault_url or token=='' then return end
+  local res=jarvis.fetch(vault_url..path,{timeout_ms=2500,headers={Authorization='Bearer '..token}})
+  if not res.ok then error('vault unavailable') end
+  return jarvis.json.decode(res.body)
+end
+
 local function voices()
   local s=jarvis.settings
   local list={{id='default',name='По настройкам плагина',note='Голос и порядок сервисов из Multi LLM'}}
   if enabled(s,'Gemini') then
+    if vault_url and trim(s.vault_token)~='' then
+      local ok=pcall(function()
+        for _,row in ipairs(vault('').voices) do
+          if row.id:match('^[a-z0-9%-]+$') then
+            list[#list+1]={id='vault-'..row.id,name=row.name,note='Личное хранилище · Gemini'}
+          end
+        end
+      end)
+      if not ok then jarvis.log('Личный каталог недоступен. Проверьте WireGuard и токен.') end
+    end
     for _,v in ipairs(fantasy) do
       list[#list+1]={id='rpg-'..v[1],name=v[2],note='Фэнтези · Gemini · '..v[3]}
     end
@@ -269,6 +289,7 @@ local function synthesize(name, req, s, ms)
     local style = styles[s.voice_style] or ''
     if s.voice_style=='Свой стиль' then style=trim(s.voice_direction) end
     local voice=selected:match('^gem%-(%a+)$') or s.gemini_voice or 'Kore'
+    if req.preset then voice,style=req.preset.voice,req.preset.style end
     for _,v in ipairs(fantasy) do
       if selected=='rpg-'..v[1] then voice,style=v[3],v[4]; break end
     end
@@ -334,9 +355,22 @@ local function speech(kind, req, test)
   if #queue==0 then queue=all end
   if kind=='tts' and not test then
     local prefix=trim(req.voice):match('^(%a+)%-')
+    local id=trim(req.voice):match('^vault%-([a-z0-9%-]+)$')
+    if not id then active_voice=nil end
+    if id and vault_url and enabled(s,'Gemini') then
+      if not active_voice or active_voice.id~=id or active_voice.until_ms<=now then
+        active_voice=nil
+        local ok,row=pcall(vault,'/'..id)
+        if ok and type(row)=='table' and row.id==id and type(row.style)=='string'
+          and type(row.voice)=='string' and row.voice:match('^%a+$') then
+          active_voice={id=id,voice=row.voice,style=row.style,until_ms=now+300000}
+        else jarvis.log('Профиль голоса недоступен. Используется голос по умолчанию.') end
+      end
+      req.preset=active_voice
+    end
     for i,name in ipairs(queue) do
       if (prefix=='lib' and name==extended) or (prefix=='az' and name=='Azure Speech')
-        or ((prefix=='gem' or prefix=='rpg') and name:match('^Gemini ')) then
+        or ((prefix=='gem' or prefix=='rpg' or prefix=='vault') and name:match('^Gemini ')) then
         table.remove(queue,i); table.insert(queue,1,name); break
       end
     end
@@ -362,6 +396,7 @@ end
 
 local function configure(settings)
   cooldown = {}
+  active_voice=nil
   local list = routes(settings, {})
   jarvis.status('Настроено LLM: '..#list..' · STT и TTS проверяются отдельно')
 end
@@ -374,6 +409,14 @@ return {
   speak = function(req) return speech('tts',req,false) end,
   voices = voices,
   panel_action = function(req)
+    if req.action=='check-vault' and vault_url then
+      if trim(jarvis.settings.vault_token)=='' then return {message='Введите токен хранилища и сохраните настройки.'} end
+      local ok,data=pcall(vault,'')
+      if ok and type(data)=='table' and type(data.voices)=='table' then
+        return {message='Хранилище доступно. Голосов: '..#data.voices}
+      end
+      return {message='Нет доступа к каталогу. Проверьте токен и маршрут WireGuard.'}
+    end
     if req.action=='check-stt' then
       -- One second of silent WAV, 16 kHz mono PCM16, generated only for diagnostics.
       local wav='UklGRiR9AABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQB9AAAA'..string.rep('A',42666)..'=='
