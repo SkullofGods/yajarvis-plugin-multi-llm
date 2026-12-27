@@ -89,3 +89,16 @@ local check=p.panel_action({action='check-tts'}).message
 assert(check:find('429') and check:find('регион') and #calls==11)
 assert(not (table.concat(logs)..check):find('SECRET'))
 print('PASS: STT, TTS, voice fallback, diagnostics, SSML and credential isolation')
+p.configure(s)
+responses={gem,gem,gem}
+s.gemini_voice='Algenib'; s.voice_style='Голос из VHS'; s.voice_direction='сонный ведущий'
+local function prompt()
+  p.speak({text='Чайник включён.'})
+  local body=calls[#calls].opts.body
+  assert(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName=='Algenib')
+  return body.contents[1].parts[1].text
+end
+assert(prompt():find('видеокассете'))
+s.voice_style='Свой стиль'; assert(prompt():find('сонный ведущий'))
+s.voice_style='Обычная'; assert(prompt()=='Прочитай вслух дословно:\nЧайник включён.')
+print('PASS: Gemini voice, preset, custom and neutral delivery')

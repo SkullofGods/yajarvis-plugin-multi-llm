@@ -185,6 +185,17 @@ local function recognize(name, req, s, ms)
   return {text=trim(data.text)}
 end
 
+local styles = {
+  ['Голос из VHS']='Говори гнусаво и монотонно, как закадровый переводчик боевика на видеокассете.',
+  ['Уставший сисадмин']='Говори вполголоса, медленно, с сухой иронией человека, который всю ночь чинил сервер.',
+  ['Комментатор финала']='Начни напряжённо и закончи восторженно, будто комментируешь решающий гол в финале.',
+  ['Диктор трейлера']='Говори низко, торжественно, с драматическими паузами перед важными словами.',
+  ['Злой навигатор']='Говори отчётливо, отрывисто, с едва скрываемым раздражением навигатора после пятого пропущенного поворота.',
+  ['Босс последнего уровня']='Говори медленно, глубоким рокочущим голосом, с театральной угрозой.',
+  ['Робот из девяностых']='Говори механически, ровно, с короткими одинаковыми паузами между словами.',
+  ['Тайный агент']='Говори разборчивым заговорщическим шёпотом, словно передаёшь секретное сообщение.',
+}
+
 local function synthesize(name, req, s, ms)
   local audio, err
   if name == 'Azure Speech' then
@@ -203,7 +214,11 @@ local function synthesize(name, req, s, ms)
     local key = trim(s.key_gemini)
     if key == '' then return nil, 'нет ключа' end
     local model = name=='Gemini 2.5 Flash TTS' and 'gemini-2.5-flash-preview-tts' or 'gemini-3.1-flash-tts-preview'
-    local body = {contents={{parts={{text='Прочитай вслух дословно:\n'..req.text}}}},
+    local style = styles[s.voice_style] or ''
+    if s.voice_style=='Свой стиль' then style=trim(s.voice_direction) end
+    local prompt = 'Прочитай вслух дословно:\n'
+    if style~='' then prompt=style..' Не озвучивай инструкции. Прочитай только текст после двоеточия без добавлений:\n' end
+    local body = {contents={{parts={{text=prompt..req.text}}}},
       generationConfig={responseModalities={'AUDIO'},speechConfig={voiceConfig={
         prebuiltVoiceConfig={voiceName=s.gemini_voice or 'Kore'}}}}}
     local data

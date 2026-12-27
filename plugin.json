@@ -1,7 +1,7 @@
 {
   "id": "multi-llm",
   "name": "Multi LLM",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "kind": "lua",
   "main": "main.lua",
   "api": 1,
@@ -851,9 +851,57 @@
         "Orus",
         "Zephyr",
         "Sulafat",
-        "Schedar"
+        "Schedar",
+        "Callirrhoe",
+        "Autonoe",
+        "Enceladus",
+        "Iapetus",
+        "Umbriel",
+        "Algieba",
+        "Despina",
+        "Erinome",
+        "Algenib",
+        "Rasalgethi",
+        "Laomedeia",
+        "Achernar",
+        "Alnilam",
+        "Gacrux",
+        "Pulcherrima",
+        "Achird",
+        "Zubenelgenubi",
+        "Vindemiatrix",
+        "Sadachbia",
+        "Sadaltager"
       ],
       "default": "Kore"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "voice_style",
+      "type": "select",
+      "label": "Манера речи Gemini",
+      "options": [
+        "Обычная",
+        "Голос из VHS",
+        "Уставший сисадмин",
+        "Комментатор финала",
+        "Диктор трейлера",
+        "Злой навигатор",
+        "Босс последнего уровня",
+        "Робот из девяностых",
+        "Тайный агент",
+        "Свой стиль"
+      ],
+      "default": "Обычная",
+      "hint": "Меняет подачу, а не текст ответа. На Azure не действует."
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "voice_direction",
+      "type": "text",
+      "label": "Свой стиль Gemini",
+      "default": "",
+      "hint": "Выберите «Свой стиль» и опишите подачу. Например: говори как сонный ведущий ночного радио."
     },
     {
       "section": "Озвучка (TTS)",

@@ -43,12 +43,14 @@ for(const [section,kind,models] of [
 }
 settings.push(
   {section:stt,key:'language',type:'text',label:'Язык Groq (код ISO или auto)',default:'ru'},
-  {section:tts,key:'gemini_voice',type:'select',label:'Голос Gemini',options:['Kore','Puck','Charon','Fenrir','Aoede','Leda','Orus','Zephyr','Sulafat','Schedar'],default:'Kore'},
+  {section:tts,key:'gemini_voice',type:'select',label:'Голос Gemini',options:['Kore','Puck','Charon','Fenrir','Aoede','Leda','Orus','Zephyr','Sulafat','Schedar','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager'],default:'Kore'},
+  {section:tts,key:'voice_style',type:'select',label:'Манера речи Gemini',options:['Обычная',...[...lua.matchAll(/^  \['([^']+)'\]='.+',$/gm)].map(m=>m[1]),'Свой стиль'],default:'Обычная',hint:'Меняет подачу, а не текст ответа. На Azure не действует.'},
+  {section:tts,key:'voice_direction',type:'text',label:'Свой стиль Gemini',default:'',hint:'Выберите «Свой стиль» и опишите подачу. Например: говори как сонный ведущий ночного радио.'},
   {section:tts,key:'key_azure',type:'password',label:'Ключ Azure Speech',default:''},
   {section:tts,key:'azure_region',type:'text',label:'Регион Azure Speech',hint:'Укажите регион ресурса, например westeurope.',default:''},
   {section:tts,key:'azure_voice',type:'select',label:'Голос Azure',options:['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural'],default:'ru-RU-DmitryNeural'});
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.1.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.2.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
