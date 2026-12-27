@@ -1,6 +1,6 @@
 local url='http://192.168.254.254:18765/v1/voices'
 local count,actor=0,nil
-jarvis={settings={vault_token='test',key_gemini='mock'},norm=function(t)return t end,now=function()return 0 end,
+jarvis={settings={vault_token='test',key_gemini='mock'},norm=function(t)return t end,now=function()return 0 end,status=function()end,
   json={encode=function(x)return x end,decode=function(x)return x end},log=print,
   fetch=function(u,opts)
     if u:find('generativelanguage',1,true) then
@@ -21,7 +21,14 @@ jarvis={settings={vault_token='test',key_gemini='mock'},norm=function(t)return t
     assert(u==url..'/one')
     return {ok=true,body={id='one',voice='Puck',style='Test'}}
   end}
-local plugin=dofile('dist/private/main.lua')
+local plugin=dofile('main.lua')
+plugin.init()
+assert(plugin.command('реплика дота пудж')==nil and count==0)
+for _,bad in ipairs({'127.0.0.1','1.1.1.1','10.0.0.1@evil','10.0.0.999','10.0.0.1:8080'}) do
+  jarvis.settings.vault_ip=bad;plugin.configure(jarvis.settings)
+  assert(plugin.panel_action({action='check-vault'}).message:find('IPv4') and count==0)
+end
+jarvis.settings.vault_ip='192.168.254.254';plugin.configure(jarvis.settings)
 local list=plugin.voices()
 assert(list[2].id=='dota-pudge' and list[3].id=='dota-windranger' and list[4].id=='vault-one')
 for i=1,2 do assert(plugin.speak({voice='vault-one',text='test'}).audio=='AAE=') end

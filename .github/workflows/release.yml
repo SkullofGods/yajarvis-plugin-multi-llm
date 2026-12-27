@@ -15,6 +15,10 @@ jobs:
           git diff --exit-code -- plugin.json API-KEYS.md
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./plugin.json').version")"
           lua5.4 test.lua
+          lua5.4 test_server.lua
+          cd server
+          python3 -B test_vault.py
+          cd ..
           zip -j jarvis-plugin.zip plugin.json main.lua icon.svg
           gh release create "$GITHUB_REF_NAME" jarvis-plugin.zip --verify-tag --generate-notes
         env:

@@ -304,6 +304,17 @@ local function enabled(s, name)
 end
 
 local vault_url = nil
+local function server_url(settings)
+  local ip=trim(settings.vault_ip)
+  local a,b,c,d=ip:match('^(%d+)%.(%d+)%.(%d+)%.(%d+)$')
+  if not a then return end
+  for _,n in ipairs({a,b,c,d}) do
+    if #n>3 or tostring(tonumber(n))~=n or tonumber(n)>255 then return end
+  end
+  if a=='10' or a=='192' and b=='168' or a=='172' and tonumber(b)>=16 and tonumber(b)<=31 then
+    return 'http://'..ip..':18765/v1/voices'
+  end
+end
 local active_voice
 local function vault(path)
   local token=trim(jarvis.settings.vault_token)
@@ -316,6 +327,10 @@ end
 local function voices()
   local s=jarvis.settings
   local list={{id='default',name='По настройкам плагина',note='Голос и порядок сервисов из Multi LLM'}}
+  if vault_url and trim(s.vault_token)~='' and s.vault_actors~=false then
+    list[#list+1]={id='dota-pudge',name='Pudge',note='OpenVoice на своём сервере'}
+    list[#list+1]={id='dota-windranger',name='Windranger',note='OpenVoice на своём сервере'}
+  end
   if enabled(s,'Gemini') then
     if vault_url and trim(s.vault_token)~='' then
       local ok=pcall(function()
@@ -628,9 +643,52 @@ local function speak_turn(req,render)
   error('Нет тихой озвучки')
 end
 
-local function render_voice(req) return speech('tts',req,false) end
+local clips={
+  ['пудж']='pudge',['пуджа']='pudge',pudge='pudge',['инвокер']='invoker',['инвокера']='invoker',invoker='invoker',
+  ['трент']='treant',['треант']='treant',['дерево']='treant',treant='treant',['акс']='axe',['акса']='axe',axe='axe',
+  ['лирелей']='windrunner',['виндраннер']='windrunner',['виндрейнджер']='windrunner',windranger='windrunner',
+  ['джаггернаут']='juggernaut',['джаггер']='juggernaut',juggernaut='juggernaut',
+  ['кристал мейден']='crystalmaiden',['кристалка']='crystalmaiden',['crystal maiden']='crystalmaiden',
+  ['шадоу финд']='nevermore',['невермор']='nevermore',['shadow fiend']='nevermore',
+  ['рубик']='rubick',['рубика']='rubick',rubick='rubick',['лина']='lina',['лины']='lina',lina='lina',
+  ['антимаг']='antimage',['анти маг']='antimage',['anti mage']='antimage',
+  ['худвинк']='hoodwink',['белка']='hoodwink',hoodwink='hoodwink',
+  ['венга']='vengefulspirit',['вендж']='vengefulspirit',['vengeful spirit']='vengefulspirit',
+}
+local function clip_command(text)
+  if not vault_url or trim(jarvis.settings.vault_token)=='' or jarvis.settings.vault_actors==false then return end
+  local normalized=jarvis.norm(text)
+  local hero=normalized:match('^реплика дота (.+)$') or normalized:match('^дота реплика (.+)$')
+  if hero and clips[hero] then return 'Реплика Дота: '..hero end
+end
+local actors={['dota-pudge']='pudge',['dota-windranger']='windranger'}
+local function render_voice(req)
+  local started=jarvis.now()
+  local token=trim(jarvis.settings.vault_token)
+  if vault_url and token~='' and jarvis.settings.vault_actors~=false then
+    local hero=trim(req.text):match('^Реплика Дота: (.+)$')
+    if hero and clips[hero] then
+      local ok,clip=pcall(vault,'/clip/'..clips[hero])
+      if ok and type(clip)=='table' and clip.rate==24000 and type(clip.audio)=='string' and #clip.audio>0 then
+        return {audio=clip.audio,rate=clip.rate}
+      end
+      req.text='Реплика недоступна. Проверьте личное хранилище.'
+    end
+    local actor=actors[trim(req.voice)]
+    if actor and (utf8.len(req.text) or 241)<=240 then
+      local ok,audio=pcall(post,vault_url..'/speak',{
+        headers={Authorization='Bearer '..token,['Content-Type']='application/json'},
+        body=jarvis.json.encode({hero=actor,text=req.text}),response_encoding='base64'},
+        req.deadline and math.max(1000,math.min(15000,req.deadline-jarvis.now()-3000)) or 19500)
+      if ok and type(audio)=='string' and #audio>=4 and #audio%4==0 then return {audio=audio,rate=24000} end
+      jarvis.log('Голос VPS недоступен, переключаюсь на резервную озвучку.')
+    end
+  end
+  return speech('tts',req,false,started)
+end
 
 local function configure(settings)
+  vault_url=server_url(settings)
   pending=nil
   cooldown = {}
   single_gpt=nil
@@ -640,6 +698,7 @@ local function configure(settings)
 end
 
 return {
+  command = clip_command,
   init = function() configure(jarvis.settings) end,
   configure = configure,
   chat = function(req) return run(req, false) end,
@@ -655,7 +714,8 @@ return {
   panel_action = function(req)
     if req.action=='quiet-status' then return {message=quiet_status} end
     if req.action=='routercheap-models' then return routercheap_models(req) end
-    if req.action=='check-vault' and vault_url then
+    if req.action=='check-vault' then
+      if not vault_url then return {message='Введите частный IPv4 сервера без порта и сохраните настройки.'} end
       if trim(jarvis.settings.vault_token)=='' then return {message='Введите токен хранилища и сохраните настройки.'} end
       local ok,data=pcall(vault,'')
       if ok and type(data)=='table' and type(data.voices)=='table' then
