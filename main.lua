@@ -385,7 +385,7 @@ local function synthesize(name, req, s, ms)
     end
     if req.ranger then
       voice='Kore'
-      style='Отвечай настоящим воздушным шёпотом, без голоса. Очень тихо, близко к микрофону, как осторожная следопытка в ночном лесу. Сохраняй разборчивость.'
+      style='Читай разборчивым сценическим шёпотом, как следопытка в ночном лесу. Сохраняй ровный уровень записи и чёткие согласные.'
     end
     if name==extended then
       local library=selected:match('^lib%-([%w_.%-]+)$')
@@ -417,7 +417,7 @@ local function synthesize(name, req, s, ms)
       for _, part in ipairs(data.candidates[1].content.parts) do
         local blob = part.inlineData
         local mime = blob and trim(blob.mimeType):lower() or ''
-        if (mime:match('^audio/pcm') or mime:match('^audio/l16')) and mime:find('rate=24000') then
+        if (mime:match('^audio/pcm') or mime:match('^audio/l16')) and mime:match('rate%s*=%s*24000') then
           audio = blob.data
           break
         end
@@ -436,7 +436,7 @@ end
 local function speech(kind, req, test, started)
   local s, seen, all, queue, report = jarvis.settings, {}, {}, {}, {}
   local now = jarvis.now()
-  local deadline = (started or now) + (test and 18000 or 27500)
+  local deadline = req.deadline or ((started or now) + (test and 18000 or 27500))
   local first = kind=='stt' and 'Groq Whisper Turbo' or 'Gemini 2.5 Flash TTS'
   for i=1,3 do
     local name = s[kind..i] or (i==1 and first or 'Выкл')
@@ -521,6 +521,11 @@ end
 
 -- Only the next spoken reply can consume a decision. Expire it on cancellation.
 local pending
+local quiet_status='Ещё не было тихого вопроса.'
+local function diagnostic(message)
+  quiet_status=message
+  jarvis.log('Шёпот: '..message)
+end
 local function transcribe_turn(req)
   pending=nil
   local reply=speech('stt',req,false)
@@ -529,11 +534,14 @@ local function transcribe_turn(req)
   local force=text:find('ответь шепотом',1,true) or text:find('скажи шепотом',1,true)
   local ok,r=pcall(jarvis.plugins.call,'whisper-mode','whisper_mode_probe',
     {wav=req.audio_b64:sub(1,171000),force=not not force},{timeout_ms=1500})
-  if ok and r.ok and type(r.result)=='table' then
+  if ok and r and r.ok and type(r.result)=='table' then
     if r.result.quiet==true then
       pending={expires=jarvis.now()+55000, gain=math.max(5,math.min(50,tonumber(r.result.gain) or 20)),ranger=r.result.ranger==true}
+      quiet_status='Шёпот распознан. Ожидаю вызов озвучки Multi LLM.'
+    else
+      quiet_status='Распознана обычная речь.'
     end
-  else jarvis.log('Шёпот: проверьте, что плагин whisper-mode установлен и включён.') end
+  else diagnostic('Нет ответа от whisper-mode. Проверьте, что плагин включён.') end
   return reply
 end
 
@@ -543,8 +551,25 @@ local function attenuate(audio,percent)
   local alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
   local decode,encode={[61]=0},{}
   for i=1,64 do decode[alphabet:byte(i)]=i-1;encode[i-1]=alphabet:byte(i) end
+  -- Estimate level from sparse samples. Do not attenuate already-soft speech twice.
+  local peak=0
+  if #audio>=8000 then
+    for i=1,#audio-3,40 do
+      local a,b,c=audio:byte(i,i+2)
+      local v=(decode[a]<<10)|(decode[b]<<4)|(decode[c]>>2)
+      local n=(v>>8)|((v&255)<<8)
+      peak=math.max(peak,math.abs((n+32768)%65536-32768))
+    end
+    if peak<12 then return nil,peak end
+  end
+  local gain=percent/100
+  if peak>0 then gain=math.min(5,gain*27000/math.min(27000,peak)) end
+  local ceiling=math.ceil(32768*percent/100)
   local function scale(n)
-    return math.floor((((n+32768)%65536)-32768)*percent/100+0.5)&65535
+    local v=math.floor((((n+32768)%65536)-32768)*gain+0.5)
+    if v>ceiling then return ceiling end
+    if v< -ceiling then return (-ceiling)&65535 end
+    return v&65535
   end
   local blocks,part={},{}
   local source=audio..'===='
@@ -563,19 +588,44 @@ local function attenuate(audio,percent)
     if #part==384 then blocks[#blocks+1]=table.concat(part);part={} end
   end
   blocks[#blocks+1]=table.concat(part)
-  return table.concat(blocks):sub(1,#audio-pad)..string.rep('=',pad)
+  return table.concat(blocks):sub(1,#audio-pad)..string.rep('=',pad),peak
 end
 
 local function speak_turn(req,render)
   local mode=pending
   pending=nil
   if not mode or jarvis.now()>mode.expires then return render(req) end
-  if mode.ranger and enabled(jarvis.settings,'Gemini') and trim(jarvis.settings.key_gemini)~='' then
-    req.voice='gem-Kore'; req.ranger=true
+  local start=jarvis.now()
+  local function process(result,label)
+    if type(result)~='table' or type(result.audio)~='string' then return nil end
+    local ok,pcm,peak=pcall(attenuate,result.audio,mode.gain)
+    if not ok or not pcm then
+      diagnostic(ok and 'Получена почти бесшумная запись' or 'Не удалось обработать PCM')
+      return nil
+    end
+    diagnostic(string.format('%s · %d%% · %.1f с звука · пик %d · %d мс',label,mode.gain,#pcm*3/8/result.rate,peak,jarvis.now()-start))
+    return {audio=pcm,rate=result.rate}
   end
-  local result=render(req)
-  result.audio=attenuate(result.audio,mode.gain)
-  return result
+  local deadline=start+27000
+  local s=jarvis.settings
+  if mode.ranger and enabled(s,'Gemini') and trim(s.key_gemini)~='' then
+    for i=1,3 do
+      local name=s['tts'..i] or (i==1 and 'Gemini 2.5 Flash TTS' or '')
+      if name:match('^Gemini ') and (cooldown[name] or 0)<=start then
+        local ok,r,reason=pcall(synthesize,name,{text=req.text,voice='gem-Kore',ranger=true},s,8500)
+        local converted=ok and r and process(r,'Следопытка')
+        if converted then return converted end
+        diagnostic('Следопытка: '..(ok and reason or 'нет пригодного звука')..'. Пробую голос профиля.')
+        break
+      end
+    end
+  end
+  req.deadline=deadline
+  local ok,result=pcall(render,req)
+  local converted=ok and process(result,'Голос профиля')
+  if converted then return converted end
+  diagnostic('Нет звука от голоса профиля. Проверьте TTS и журнал провайдеров.')
+  error('Нет тихой озвучки')
 end
 
 local function render_voice(req) return speech('tts',req,false) end
@@ -594,10 +644,16 @@ return {
   configure = configure,
   chat = function(req) return run(req, false) end,
   transcribe = transcribe_turn,
-  on_event = function(ev) if ev.type=='dialog.ended' then pending=nil end end,
+  on_event = function(ev)
+    if ev.type=='dialog.ended' and pending then
+      diagnostic('Диалог завершён без вызова TTS. Проверьте озвучку профиля и подтверждения команд.')
+      pending=nil
+    end
+  end,
   speak = function(req) return speak_turn(req,render_voice) end,
   voices = voices,
   panel_action = function(req)
+    if req.action=='quiet-status' then return {message=quiet_status} end
     if req.action=='routercheap-models' then return routercheap_models(req) end
     if req.action=='check-vault' and vault_url then
       if trim(jarvis.settings.vault_token)=='' then return {message='Введите токен хранилища и сохраните настройки.'} end

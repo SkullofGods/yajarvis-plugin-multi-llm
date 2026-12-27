@@ -96,12 +96,13 @@ for(const field of passwords) {
   field.hint=guide;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.9.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.9.1',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts','events'],permissions:['network','plugins','events'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
   actions:[{id:'routercheap-models',label:'GPT в RouterCheap'},{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
+manifest.actions.push({id:'quiet-status',label:'Шёпот: последний ответ'});
 // Community catalog downloads at most 32 KiB from the release tag.
 const packed=JSON.stringify(manifest)+'\n';
 assert(Buffer.byteLength(packed)<32768,'Manifest exceeds catalog limit');

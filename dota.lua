@@ -45,7 +45,8 @@ local function clip_speak(req)
     if length and length<=240 then
       local ok,audio=pcall(post,vault_url..'/speak',{
         headers={Authorization='Bearer '..token,['Content-Type']='application/json'},
-        body=jarvis.json.encode({hero=actor,text=req.text}),response_encoding='base64'},19500)
+        body=jarvis.json.encode({hero=actor,text=req.text}),response_encoding='base64'},
+        req.deadline and math.max(1000,math.min(15000,req.deadline-jarvis.now()-3000)) or 19500)
       if ok and type(audio)=='string' and #audio>=4 and #audio%4==0 then
         return {audio=audio,rate=24000}
       end
