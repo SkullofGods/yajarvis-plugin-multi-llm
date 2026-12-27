@@ -55,7 +55,7 @@ local function routes(s, report)
       else
         seen[provider..'/'..model] = true
         if provider == 'Cloudflare' then base = base:gsub('ACCOUNT', account) end
-        list[#list+1] = {i=i, label=label, model=model, key=key,
+        list[#list+1] = {i=i, label=label, model=model, key=key, provider=provider,
           url='https://'..base..'/chat/completions', tools=s['tools'..i] ~= false}
       end
     end
@@ -76,15 +76,16 @@ local function parse(data, tools)
     local allowed, used, calls = {}, {}, {}
     for _, t in ipairs(tools) do allowed[t['function'].name] = true end
     for i, call in ipairs(msg.tool_calls) do
-      local fn = call['function'] or {}
+      local fn = call['function'] or call
       local id = trim(call.id)
       if id == '' then id = 'call_'..i end
       local args = fn.arguments
       if type(args) == 'table' then args = jarvis.json.encode(args) end
-      if not allowed[fn.name] or used[id] or #id > 128 or type(args) ~= 'string'
-        or #args > 32768 or not args:match('^%s*{') or type(jarvis.json.decode(args)) ~= 'table' then
-        return nil, 'неверный вызов'
-      end
+      if not allowed[fn.name] then return nil, 'неизвестная функция' end
+      if used[id] or #id > 128 then return nil, 'неверный ID вызова' end
+      if type(args) ~= 'string' or #args > 32768 or not args:match('^%s*{') then return nil, 'аргументы не объект' end
+      local valid, decoded = pcall(jarvis.json.decode,args)
+      if not valid or type(decoded)~='table' then return nil, 'неверный JSON аргументов' end
       used[id] = true
       calls[i] = {id=id, name=fn.name, arguments=args}
     end
@@ -94,16 +95,76 @@ local function parse(data, tools)
   return text
 end
 
-local function request(r, req, ms)
+-- Keep complete exchanges together. Never discard a pending tool result.
+local function recent(messages, turns)
+  local start=1
+  for i=#messages,1,-1 do
+    if messages[i].role=='user' then
+      turns=turns-1
+      if turns==0 then start=i; break end
+    end
+  end
+  local out={}
+  for i,m in ipairs(messages) do
+    if i>=start or m.role=='system' or m.role=='developer' then out[#out+1]=m end
+  end
+  return out
+end
+
+local function request(r, req, ms, test)
   local headers = {['Content-Type']='application/json'}
   if r.key ~= '' then headers.Authorization = 'Bearer '..r.key end
   local body = {messages=req.messages, model=r.model, stream=false}
   if r.tools and req.tools and #req.tools > 0 then body.tools = req.tools end
-  local ok, res = pcall(jarvis.fetch, r.url, {method='POST', headers=headers,
-    timeout_ms=ms, body=jarvis.json.encode(body)})
-  if not ok then return nil, 'сеть/таймаут' end
-  if not res.ok then return nil, 'HTTP '..tostring(tonumber(res.status) or 0) end
-  return parse(jarvis.json.decode(res.body), body.tools)
+  local start=jarvis.now()
+  local function send(payload)
+    local encoded=jarvis.json.encode(payload)
+    local left=ms-(jarvis.now()-start)
+    if left<1000 then return nil,'нет времени' end
+    local bytes=#encoded
+    local ok,res
+    if bytes>1048576 then
+      ok,res=true,{ok=false,status=413}
+    else
+      ok,res=pcall(jarvis.fetch,r.url,{method='POST',headers=headers,timeout_ms=left,body=encoded})
+    end
+    local elapsed=jarvis.now()-start
+    local detail=string.format(' (%d Б, %d функц., %d мс)',bytes,#(payload.tools or {}),elapsed)
+    if not ok then
+      local reason=elapsed>=ms-100 and 'таймаут' or 'ошибка сети'
+      return nil,reason..detail
+    end
+    if not res.ok then
+      local status=tonumber(res.status) or 0
+      if status==413 and r.provider=='Groq' and type(res.body)=='string' then
+        local limit,requested=res.body:match('Limit%s+(%d+).-Requested%s+(%d+)')
+        if limit and #limit<=10 and #requested<=10 then detail=detail..' TPM '..requested..'/'..limit end
+      end
+      return nil,'HTTP '..status..detail,status
+    end
+    local answer,reason=parse(jarvis.json.decode(res.body),payload.tools)
+    if not answer then return nil,reason..detail end
+    return answer
+  end
+  local answer,reason,status=send(body)
+  if not test and status==413 and jarvis.settings.compact_retry~=false and ms-(jarvis.now()-start)>=1000 then
+    local msgs=recent(req.messages,1)
+    -- A text-only retry is safe only before any tool call in this turn.
+    local plain=msgs[#msgs].role=='user' and body.tools~=nil
+    if not plain and #msgs==#req.messages then return nil,reason end
+    local reduced={model=r.model,messages=msgs,stream=false,tools=body.tools}
+    if plain then
+      reduced.tools=nil
+      local note='Сейчас инструменты недоступны. Отвечай кратко. Не утверждай, что выполнил действие или получил свежие данные. Если нужно действие, сообщи, что оно недоступно.'
+      if msgs[1].role=='system' then
+        msgs[1]={role='system',content=msgs[1].content..'\n'..note}
+      else table.insert(msgs,1,{role='system',content=note}) end
+    end
+    if r.provider=='Groq' then reduced.max_completion_tokens=384 end
+    jarvis.log(r.label..': '..reason..(plain and ' → повтор без истории и функций' or ' → повтор без истории'))
+    return send(reduced)
+  end
+  return answer,reason
 end
 
 local function run(req, test)
@@ -119,13 +180,19 @@ local function run(req, test)
   if #queue == 0 then queue = configured end
   for n, r in ipairs(queue) do
     local remaining = deadline - jarvis.now()
-    local ms = math.min((tonumber(s.timeout) or 9)*1000, math.floor(remaining / (#queue-n+1)))
+    local slots=#queue-n+1
+    -- Give real conversations time to generate, while keeping a one-second floor per backup.
+    local share=math.floor(remaining/slots)
+    if not test and slots>1 then
+      share=math.max(share,math.min(remaining-(slots-1)*1000,math.floor(remaining*0.45)))
+    end
+    local ms = math.min((tonumber(s.timeout) or 9)*1000,share)
     local answer, reason
     if ms < 1000 then
       reason = 'нет времени'
     else
       local ok
-      ok, answer, reason = pcall(request, r, req, ms)
+      ok, answer, reason = pcall(request, r, req, ms, test)
       if not ok then answer, reason = nil, 'формат ответа' end
       if answer then
         cooldown[r.i] = nil
@@ -137,6 +204,10 @@ local function run(req, test)
         cooldown[r.i] = jarvis.now() + (tonumber(s.pause) or 45)*1000
         jarvis.log(r.label..': '..reason)
       end
+    end
+    if test=='tools' and answer then
+      reason=not r.tools and 'функции выкл.' or (type(answer)=='table' and 'вызов OK' or 'только текст')
+      answer=nil
     end
     report[r.i] = r.label..': '..(answer and 'OK' or reason)
   end
@@ -423,6 +494,11 @@ return {
       return speech('stt',{audio_b64=wav},true)
     end
     if req.action=='check-tts' then return speech('tts',{text='Проверка голоса.'},true) end
+    if req.action=='check-tools' then
+      return run({messages={{role='system',content='Use the provided function. Do not reply with text.'},
+        {role='user',content='Call test_echo with value OK.'}},tools={{type='function',['function']={
+          name='test_echo',description='Echo a test value.',parameters={type='object',properties={value={type='string'}},required={'value'}}}}}},'tools')
+    end
     if req.action == 'reset' then configure(jarvis.settings); return {message='Паузы сброшены'} end
     if req.action == 'check' then
       return run({messages={{role='user', content='Reply only OK.'}}}, true)

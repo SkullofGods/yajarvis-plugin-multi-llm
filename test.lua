@@ -11,7 +11,7 @@ jarvis = {
     calls[#calls+1]={url=url, opts=opts}
     local v=table.remove(results,1)
     if v=='timeout' then clock=clock+opts.timeout_ms; error('SECRET') end
-    if type(v)=='number' then return {ok=false,status=v,body='SECRET'} end
+    if type(v)=='number' then return {ok=false,status=v,body='SECRET Limit 6000, Requested 7850'} end
     if v=='invalid' then return {ok=true,body='SECRET'} end
     return {ok=true,body={choices={{message=v}}}}
   end,
@@ -45,6 +45,7 @@ assert(not calls[5].opts.headers.Authorization and not calls[6].opts.body.tools)
 assert(p.panel_action({action='reset'}).message)
 clock=0; calls={}; results={'timeout','timeout','timeout','timeout','timeout','timeout'}
 assert(p.chat(req)~='OK' and clock==18000 and #calls==6)
+assert(calls[1].opts.timeout_ms==8100 and calls[6].opts.timeout_ms>=1000)
 results={good}; assert(p.chat(req)=='OK')
 s.account='../'; s.route6=s.route4
 results={good,429,good,good}
@@ -52,6 +53,30 @@ local summary=p.panel_action({action='check'}).message
 assert(summary:find('Account ID') and summary:find('дубликат') and summary:find('HTTP 429'))
 assert(not (table.concat(logs)..summary):find('SECRET'))
 print('PASS: failover, cooldown, recovery, credentials, tools, budget, diagnostics')
+
+local history={{role='system',content='instructions'},{role='user',content='old'},
+  {role='assistant',content='previous'},{role='user',content='new'}}
+local full={messages=history,tools=req.tools}
+calls={}; results={413,good}; p.configure(s)
+assert(p.chat(full)=='OK' and #calls==2 and calls[1].url==calls[2].url)
+assert(table.concat(logs):find('TPM 7850/6000') and not table.concat(logs):find('SECRET'))
+local reduced=calls[2].opts.body
+assert(not reduced.tools and #reduced.messages==2 and reduced.messages[2].content=='new')
+assert(reduced.messages[1].content:find('instructions') and history[1].content=='instructions')
+assert(#history==4 and calls[1].opts.body.tools==req.tools)
+calls={}; results={413,good}; s.compact_retry=false
+assert(p.chat(full)=='OK' and calls[1].url~=calls[2].url and calls[2].opts.body.tools)
+s.compact_retry=true; p.configure(s)
+history[5]={role='assistant',tool_calls=tool('light').tool_calls}
+history[6]={role='tool',tool_call_id='a',content='done'}
+calls={}; results={413,good}
+assert(p.chat(full)=='OK' and calls[2].opts.body.messages[4].content=='done' and calls[2].opts.body.tools)
+results={{tool_calls={{name='light',arguments='{}'}}}}
+assert(p.chat(req).tool_calls[1].name=='light')
+results={tool('test_echo'),good,429,good}
+local diagnostics=p.panel_action({action='check-tools'}).message
+assert(diagnostics:find('вызов OK') and diagnostics:find('только текст') and diagnostics:find('429'))
+print('PASS: 413 retry, switch without retry, pending tool results, flat calls and tool probe')
 
 local responses={}
 jarvis.fetch=function(url,opts)

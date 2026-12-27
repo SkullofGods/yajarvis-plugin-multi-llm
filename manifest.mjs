@@ -67,7 +67,8 @@ for (const [i,name] of Object.keys(endpoints).entries()) {
   if(name==='Cloudflare') settings.push({section,key:'account',type:'password',label:'Cloudflare · Account ID (32 символа)',default:''});
 }
 settings.push(
-  {section:'Переключение',key:'timeout',type:'range',min:2,max:18,step:1,default:9,unit:'с',label:'Максимум на попытку',hint:'На всю цепочку даётся 18 секунд. Время делится между оставшимися моделями.'},
+  {section:'Переключение',key:'timeout',type:'range',min:2,max:18,step:1,default:9,unit:'с',label:'Максимум на попытку',hint:'На всю цепочку даётся 18 секунд. Первым моделям отводится больше времени.'},
+  {section:'Переключение',key:'compact_retry',type:'bool',default:true,label:'Повтор при HTTP 413',hint:'Повторить последний вопрос без старой истории и инструментов. Если важнее выполнить действие через резервную модель, выключите.'},
   {section:'Переключение',key:'pause',type:'range',min:0,max:300,step:5,default:45,unit:'с',label:'Пропуск модели после сбоя'});
 const stt='Распознавание (STT)', tts='Озвучка (TTS)';
 for(const [section,kind,models] of [
@@ -92,11 +93,11 @@ for(const field of passwords) {
   field.hint=`${guide}. Ссылка ↗ в разделе «Где получить API-ключи» (${new URL(url).hostname}).`;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.7.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.7.1',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
-  actions:[{id:'check',label:'Проверить LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
+  actions:[{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 writeFileSync('plugin.json',JSON.stringify(manifest,null,2)+'\n');
 writeFileSync('API-KEYS.md','# Где получить API-ключи\n\nВойдите в нужный сервис. Вставьте ключ без `Bearer` и кавычек в поле пароля Multi LLM, не в справочник. Для Azure Speech поле ключа находится в разделе «Озвучка (TTS)».\n\n| Сервис | Действие | Ссылка |\n|---|---|---|\n'+directory.map(({name,guide,url})=>`| ${name} | ${guide} | [Где получить ↗](${url}) |`).join('\n')+'\n');
