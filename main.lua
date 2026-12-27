@@ -413,7 +413,7 @@ return {
       if trim(jarvis.settings.vault_token)=='' then return {message='Введите токен хранилища и сохраните настройки.'} end
       local ok,data=pcall(vault,'')
       if ok and type(data)=='table' and type(data.voices)=='table' then
-        return {message='Хранилище доступно. Голосов: '..#data.voices}
+        return {message='Хранилище доступно. Пресетов: '..#data.voices..'. Реплик Dota: '..(data.clip_count or 0)}
       end
       return {message='Нет доступа к каталогу. Проверьте токен и маршрут WireGuard.'}
     end

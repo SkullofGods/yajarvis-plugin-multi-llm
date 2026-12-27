@@ -1,6 +1,6 @@
 local url='http://192.168.254.254:18765/v1/voices'
 local count=0
-jarvis={settings={vault_token='test',key_gemini='mock'},now=function()return 0 end,
+jarvis={settings={vault_token='test',key_gemini='mock'},norm=function(t)return t end,now=function()return 0 end,
   json={encode=function(x)return x end,decode=function(x)return x end},log=print,
   fetch=function(u,opts)
     if u:find('generativelanguage',1,true) then
@@ -10,7 +10,8 @@ jarvis={settings={vault_token='test',key_gemini='mock'},now=function()return 0 e
     end
     assert(opts.headers.Authorization=='Bearer test' and not opts.headers['x-goog-api-key'])
     count=count+1
-    if u==url then return {ok=true,body={voices={{id='one',name='Test'}}}} end
+    if u==url then return {ok=true,body={voices={{id='one',name='Test'}},clip_count=13}} end
+    if u==url..'/clip/pudge' then return {ok=true,body={rate=24000,audio='AAE='}} end
     assert(u==url..'/one')
     return {ok=true,body={id='one',voice='Puck',style='Test'}}
   end}
@@ -18,5 +19,8 @@ local plugin=dofile('dist/private/main.lua')
 assert(plugin.voices()[2].id=='vault-one')
 for i=1,2 do assert(plugin.speak({voice='vault-one',text='test'}).audio=='AAE=') end
 assert(count==2)
-assert(plugin.panel_action({action='check-vault'}).message:match('1$'))
+assert(plugin.panel_action({action='check-vault'}).message:match('13$'))
+assert(plugin.command('расскажи про пуджа')==nil)
+assert(plugin.command('реплика дота пудж')=='Реплика Дота: пудж')
+assert(plugin.speak({text=plugin.command('реплика дота пудж')}).audio=='AAE=')
 print('PASS: private catalog, selected voice cache, token separation')
