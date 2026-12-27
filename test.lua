@@ -52,3 +52,40 @@ local summary=p.panel_action({action='check'}).message
 assert(summary:find('Account ID') and summary:find('дубликат') and summary:find('HTTP 429'))
 assert(not (table.concat(logs)..summary):find('SECRET'))
 print('PASS: failover, cooldown, recovery, credentials, tools, budget, diagnostics')
+
+local responses={}
+jarvis.fetch=function(url,opts)
+  calls[#calls+1]={url=url,opts=opts}
+  return assert(table.remove(responses,1))
+end
+calls={}; s.account=string.rep('a',32); s.stt2='Cloudflare Whisper'; s.stt3='Groq Whisper V3'
+local wav={audio_b64='wav',format='wav',rate=16000}
+local fail={ok=false,status=429,body='SECRET'}
+local cloud={ok=true,body={result={text=' привет '}}}
+responses={fail,cloud,cloud}
+assert(p.transcribe(wav).text=='привет')
+assert(calls[1].opts.multipart[1].data_base64=='wav' and calls[1].opts.multipart[4].value=='ru')
+assert(calls[2].opts.body_base64=='wav' and calls[2].opts.headers.Authorization=='Bearer cf')
+assert(p.transcribe(wav).text=='привет' and calls[3].url==calls[2].url)
+p.configure(s)
+local silence={ok=true,body={text=''}}
+responses={silence,cloud,silence}
+assert(p.panel_action({action='check-stt'}).message:find('Cloudflare Whisper: OK'))
+assert(#calls[4].opts.multipart[1].data_base64==42728)
+assert(calls[6].opts.multipart[2].value=='whisper-large-v3')
+responses={silence}; assert(p.transcribe(wav).text=='' and #calls==7)
+local pcm={mimeType='audio/L16;codec=pcm;rate=24000',data='AAAAAA=='}
+local gem={ok=true,body={candidates={{content={parts={{inlineData=pcm}}}}}}}
+s.tts2='Azure Speech'; s.azure_region='westeurope'; s.key_azure='azure'
+responses={gem,fail,{ok=true,body_base64='AAE='}}
+local voice=p.speak({text='Привет'})
+assert(voice.audio==pcm.data and voice.rate==24000)
+assert(calls[8].opts.headers['x-goog-api-key']=='second')
+assert(p.speak({text='A & <B>'}).audio=='AAE=')
+assert(calls[10].opts.body:find('A &amp; &lt;B&gt;') and calls[10].opts.response_encoding=='base64')
+assert(calls[10].url=='https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1')
+s.azure_region='bad/path'; responses={fail}
+local check=p.panel_action({action='check-tts'}).message
+assert(check:find('429') and check:find('регион') and #calls==11)
+assert(not (table.concat(logs)..check):find('SECRET'))
+print('PASS: STT, TTS, voice fallback, diagnostics, SSML and credential isolation')

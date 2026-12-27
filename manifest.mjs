@@ -34,12 +34,25 @@ for (const [i,name] of Object.keys(endpoints).entries()) {
 settings.push(
   {section:'Переключение',key:'timeout',type:'range',min:2,max:18,step:1,default:9,unit:'с',label:'Максимум на попытку',hint:'На всю цепочку даётся 18 секунд. Время делится между оставшимися моделями.'},
   {section:'Переключение',key:'pause',type:'range',min:0,max:300,step:5,default:45,unit:'с',label:'Пропуск модели после сбоя'});
+const stt='Распознавание (STT)', tts='Озвучка (TTS)';
+for(const [section,kind,models] of [
+  [stt,'stt',['Groq Whisper Turbo','Groq Whisper V3','Cloudflare Whisper']],
+  [tts,'tts',['Gemini 2.5 Flash TTS','Gemini 3.1 Flash TTS','Azure Speech']]
+]) {
+  for(let i=1;i<=3;i++) settings.push({section,key:kind+i,label:i===1?'Основной сервис':`Резерв ${i-1}`,type:'select',options:[...models,'Выкл'],default:i===1?models[0]:'Выкл'});
+}
+settings.push(
+  {section:stt,key:'language',type:'text',label:'Язык Groq (код ISO или auto)',default:'ru'},
+  {section:tts,key:'gemini_voice',type:'select',label:'Голос Gemini',options:['Kore','Puck','Charon','Fenrir','Aoede','Leda','Orus','Zephyr','Sulafat','Schedar'],default:'Kore'},
+  {section:tts,key:'key_azure',type:'password',label:'Ключ Azure Speech',default:''},
+  {section:tts,key:'azure_region',type:'text',label:'Регион Azure Speech',hint:'Укажите регион ресурса, например westeurope.',default:''},
+  {section:tts,key:'azure_voice',type:'select',label:'Голос Azure',options:['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural'],default:'ru-RU-DmitryNeural'});
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.0.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
-  description:'Текстовая модель с пятью резервами. Проверка отправляет короткий запрос каждому выбранному сервису.',
-  category:'assistant',icon:'icon.svg',provides:['llm'],permissions:['network'],
-  network_allow:Object.values(endpoints).map(e=>e.split('/')[0]),
-  actions:[{id:'check',label:'Проверить выбранные модели'},{id:'reset',label:'Сбросить паузы'}],settings
+  id:'multi-llm',name:'Multi LLM',version:'1.1.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
+  category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
+  network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
+  actions:[{id:'check',label:'Проверить LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 writeFileSync('plugin.json',JSON.stringify(manifest,null,2)+'\n');
 console.log(`${Object.keys(endpoints).length} providers, ${options.length-1-Object.keys(endpoints).length} presets`);

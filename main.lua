@@ -147,17 +147,139 @@ local function run(req, test)
   return 'Сейчас модели недоступны. Попробуйте чуть позже.'
 end
 
+local function post(url, opts, ms)
+  opts.method, opts.timeout_ms = 'POST', ms
+  local ok, res = pcall(jarvis.fetch, url, opts)
+  if not ok then return nil, 'сеть/таймаут' end
+  if not res.ok then return nil, 'HTTP '..tostring(tonumber(res.status) or 0) end
+  if opts.response_encoding == 'base64' then return res.body_base64 end
+  return jarvis.json.decode(res.body)
+end
+
+local function recognize(name, req, s, ms)
+  local data, err
+  if name == 'Cloudflare Whisper' then
+    local id = trim(s.account)
+    if #id ~= 32 or not id:match('^%x+$') then return nil, 'проверьте Account ID' end
+    local key = trim(s.key_cloudflare)
+    if key == '' then return nil, 'нет ключа' end
+    local url = 'https://api.cloudflare.com/client/v4/accounts/'..id..'/ai/run/@cf/openai/whisper'
+    data, err = post(url, {headers={Authorization='Bearer '..key, ['Content-Type']='application/octet-stream'},
+      body_base64=req.audio_b64}, ms)
+    data = data and data.result
+  else
+    local key = trim(s.key_groq)
+    if key == '' then return nil, 'нет ключа' end
+    local fields = {
+      {name='file', filename='speech.wav', content_type='audio/wav', data_base64=req.audio_b64},
+      {name='model', value=name=='Groq Whisper Turbo' and 'whisper-large-v3-turbo' or 'whisper-large-v3'},
+      {name='response_format', value='json'},
+    }
+    local lang = trim(s.language or 'ru')
+    if lang ~= '' and lang ~= 'auto' then fields[#fields+1]={name='language',value=lang} end
+    data, err = post('https://api.groq.com/openai/v1/audio/transcriptions',
+      {headers={Authorization='Bearer '..key},multipart=fields}, ms)
+  end
+  -- An empty transcript means silence, not a reason to send the recording again.
+  if not data or type(data.text) ~= 'string' then return nil, err or 'нет текста' end
+  return {text=trim(data.text)}
+end
+
+local function synthesize(name, req, s, ms)
+  local audio, err
+  if name == 'Azure Speech' then
+    local key, region = trim(s.key_azure), trim(s.azure_region)
+    if key == '' then return nil, 'нет ключа' end
+    if not region:match('^[a-z0-9]+$') then return nil, 'проверьте регион' end
+    local voice = s.azure_voice or 'ru-RU-DmitryNeural'
+    if not voice:match('^ru%-RU%-%a+Neural$') then return nil, 'проверьте голос' end
+    local text = req.text:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')
+    audio, err = post('https://'..region..'.tts.speech.microsoft.com/cognitiveservices/v1', {
+      headers={['Ocp-Apim-Subscription-Key']=key, ['Content-Type']='application/ssml+xml',
+        ['X-Microsoft-OutputFormat']='raw-24khz-16bit-mono-pcm',['User-Agent']='YaJarvis'},
+      body='<speak version="1.0" xml:lang="ru-RU"><voice name="'..voice..'">'..text..'</voice></speak>',
+      response_encoding='base64'}, ms)
+  else
+    local key = trim(s.key_gemini)
+    if key == '' then return nil, 'нет ключа' end
+    local model = name=='Gemini 2.5 Flash TTS' and 'gemini-2.5-flash-preview-tts' or 'gemini-3.1-flash-tts-preview'
+    local body = {contents={{parts={{text='Прочитай вслух дословно:\n'..req.text}}}},
+      generationConfig={responseModalities={'AUDIO'},speechConfig={voiceConfig={
+        prebuiltVoiceConfig={voiceName=s.gemini_voice or 'Kore'}}}}}
+    local data
+    data, err = post('https://generativelanguage.googleapis.com/v1beta/models/'..model..':generateContent',
+      {headers={['x-goog-api-key']=key,['Content-Type']='application/json'},body=jarvis.json.encode(body)},ms)
+    if data then
+      for _, part in ipairs(data.candidates[1].content.parts) do
+        local blob = part.inlineData
+        local mime = blob and trim(blob.mimeType):lower() or ''
+        if (mime:match('^audio/pcm') or mime:match('^audio/l16')) and mime:find('rate=24000') then
+          audio = blob.data
+          break
+        end
+      end
+    end
+  end
+  if type(audio) ~= 'string' or #audio < 4 or #audio%4 ~= 0 or audio:sub(1,5)=='UklGR' then
+    return nil, err or 'нет PCM 24 кГц'
+  end
+  local pad = audio:sub(-2)=='==' and 2 or (audio:sub(-1)=='=' and 1 or 0)
+  if (#audio/4*3-pad)%2 ~= 0 then return nil, 'повреждён PCM' end
+  return {audio=audio,rate=24000}
+end
+
+local function speech(kind, req, test)
+  local s, seen, all, queue, report = jarvis.settings, {}, {}, {}, {}
+  local now = jarvis.now()
+  local deadline = now + (test and 18000 or 27500)
+  local first = kind=='stt' and 'Groq Whisper Turbo' or 'Gemini 2.5 Flash TTS'
+  for i=1,3 do
+    local name = s[kind..i] or (i==1 and first or 'Выкл')
+    if name ~= 'Выкл' and not seen[name] then
+      seen[name] = true
+      all[#all+1] = name
+      if test or (cooldown[name] or 0)<=now then queue[#queue+1] = name end
+    end
+  end
+  if #queue==0 then queue=all end
+  for i,name in ipairs(queue) do
+    local ms = math.min(20000,math.floor((deadline-jarvis.now())/(#queue-i+1)))
+    if ms<1000 then break end
+    local ok, result, reason = pcall(kind=='stt' and recognize or synthesize, name, req, s, ms)
+    if not ok then result, reason=nil, 'формат ответа' end
+    report[#report+1]=name..': '..(result and 'OK' or reason)
+    if result then
+      cooldown[name]=nil
+      if not test then return result end
+    elseif not test then
+      cooldown[name]=jarvis.now()+(tonumber(s.pause) or 45)*1000
+      jarvis.log(report[#report])
+    end
+  end
+  local info = #report>0 and table.concat(report,'; ') or 'Выберите сервис'
+  if test then return {message=info} end
+  error(kind..': '..info)
+end
+
 local function configure(settings)
   cooldown = {}
   local list = routes(settings, {})
-  jarvis.status(#list > 0 and ('Настроено моделей: '..#list) or 'Проверьте модели и ключи')
+  jarvis.status('Настроено LLM: '..#list..' · STT и TTS проверяются отдельно')
 end
 
 return {
   init = function() configure(jarvis.settings) end,
   configure = configure,
   chat = function(req) return run(req, false) end,
+  transcribe = function(req) return speech('stt',req,false) end,
+  speak = function(req) return speech('tts',req,false) end,
   panel_action = function(req)
+    if req.action=='check-stt' then
+      -- One second of silent WAV, 16 kHz mono PCM16, generated only for diagnostics.
+      local wav='UklGRiR9AABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQB9AAAA'..string.rep('A',42666)..'=='
+      return speech('stt',{audio_b64=wav},true)
+    end
+    if req.action=='check-tts' then return speech('tts',{text='Проверка голоса.'},true) end
     if req.action == 'reset' then configure(jarvis.settings); return {message='Паузы сброшены'} end
     if req.action == 'check' then
       return run({messages={{role='user', content='Reply only OK.'}}}, true)

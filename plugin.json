@@ -1,16 +1,18 @@
 {
   "id": "multi-llm",
   "name": "Multi LLM",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "lua",
   "main": "main.lua",
   "api": 1,
   "min_core": "0.11.3",
-  "description": "Текстовая модель с пятью резервами. Проверка отправляет короткий запрос каждому выбранному сервису.",
+  "description": "Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.",
   "category": "assistant",
   "icon": "icon.svg",
   "provides": [
-    "llm"
+    "llm",
+    "stt",
+    "tts"
   ],
   "permissions": [
     "network"
@@ -35,12 +37,21 @@
     "api.moonshot.ai",
     "dashscope-intl.aliyuncs.com",
     "models.github.ai",
-    "api.z.ai"
+    "api.z.ai",
+    "*.tts.speech.microsoft.com"
   ],
   "actions": [
     {
       "id": "check",
-      "label": "Проверить выбранные модели"
+      "label": "Проверить LLM"
+    },
+    {
+      "id": "check-stt",
+      "label": "Проверить STT (тишина)"
+    },
+    {
+      "id": "check-tts",
+      "label": "Проверить TTS (без воспроизведения)"
     },
     {
       "id": "reset",
@@ -739,6 +750,137 @@
       "default": 45,
       "unit": "с",
       "label": "Пропуск модели после сбоя"
+    },
+    {
+      "section": "Распознавание (STT)",
+      "key": "stt1",
+      "label": "Основной сервис",
+      "type": "select",
+      "options": [
+        "Groq Whisper Turbo",
+        "Groq Whisper V3",
+        "Cloudflare Whisper",
+        "Выкл"
+      ],
+      "default": "Groq Whisper Turbo"
+    },
+    {
+      "section": "Распознавание (STT)",
+      "key": "stt2",
+      "label": "Резерв 1",
+      "type": "select",
+      "options": [
+        "Groq Whisper Turbo",
+        "Groq Whisper V3",
+        "Cloudflare Whisper",
+        "Выкл"
+      ],
+      "default": "Выкл"
+    },
+    {
+      "section": "Распознавание (STT)",
+      "key": "stt3",
+      "label": "Резерв 2",
+      "type": "select",
+      "options": [
+        "Groq Whisper Turbo",
+        "Groq Whisper V3",
+        "Cloudflare Whisper",
+        "Выкл"
+      ],
+      "default": "Выкл"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "tts1",
+      "label": "Основной сервис",
+      "type": "select",
+      "options": [
+        "Gemini 2.5 Flash TTS",
+        "Gemini 3.1 Flash TTS",
+        "Azure Speech",
+        "Выкл"
+      ],
+      "default": "Gemini 2.5 Flash TTS"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "tts2",
+      "label": "Резерв 1",
+      "type": "select",
+      "options": [
+        "Gemini 2.5 Flash TTS",
+        "Gemini 3.1 Flash TTS",
+        "Azure Speech",
+        "Выкл"
+      ],
+      "default": "Выкл"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "tts3",
+      "label": "Резерв 2",
+      "type": "select",
+      "options": [
+        "Gemini 2.5 Flash TTS",
+        "Gemini 3.1 Flash TTS",
+        "Azure Speech",
+        "Выкл"
+      ],
+      "default": "Выкл"
+    },
+    {
+      "section": "Распознавание (STT)",
+      "key": "language",
+      "type": "text",
+      "label": "Язык Groq (код ISO или auto)",
+      "default": "ru"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "gemini_voice",
+      "type": "select",
+      "label": "Голос Gemini",
+      "options": [
+        "Kore",
+        "Puck",
+        "Charon",
+        "Fenrir",
+        "Aoede",
+        "Leda",
+        "Orus",
+        "Zephyr",
+        "Sulafat",
+        "Schedar"
+      ],
+      "default": "Kore"
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "key_azure",
+      "type": "password",
+      "label": "Ключ Azure Speech",
+      "default": ""
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "azure_region",
+      "type": "text",
+      "label": "Регион Azure Speech",
+      "hint": "Укажите регион ресурса, например westeurope.",
+      "default": ""
+    },
+    {
+      "section": "Озвучка (TTS)",
+      "key": "azure_voice",
+      "type": "select",
+      "label": "Голос Azure",
+      "options": [
+        "ru-RU-DmitryNeural",
+        "ru-RU-SvetlanaNeural",
+        "ru-RU-DariyaNeural"
+      ],
+      "default": "ru-RU-DmitryNeural"
     }
   ]
 }
