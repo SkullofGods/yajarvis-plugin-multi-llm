@@ -1,7 +1,7 @@
 {
   "id": "multi-llm",
   "name": "Multi LLM",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "kind": "lua",
   "main": "main.lua",
   "api": 1,
@@ -582,151 +582,319 @@
       "default": true
     },
     {
+      "section": "Где получить API-ключи",
+      "key": "key_directory",
+      "type": "table",
+      "label": "Где получить · откройте ↗ у нужного сервиса",
+      "hint": "Это справочник. Ключи вводите только в полях паролей в настройках плагина, без Bearer и кавычек.",
+      "columns": [
+        {
+          "key": "name",
+          "label": "Сервис"
+        },
+        {
+          "key": "guide",
+          "label": "Где получить"
+        }
+      ],
+      "fields": [
+        {
+          "key": "name",
+          "label": "Сервис",
+          "type": "text"
+        },
+        {
+          "key": "guide",
+          "label": "Где получить",
+          "type": "text"
+        },
+        {
+          "key": "url",
+          "label": "Ссылка на сайт",
+          "type": "text"
+        }
+      ],
+      "max_items": 22,
+      "default": [
+        {
+          "name": "Groq",
+          "guide": "Create API Key · один ключ для LLM и Whisper",
+          "url": "https://console.groq.com/keys"
+        },
+        {
+          "name": "Gemini",
+          "guide": "Google AI Studio → создать ключ для LLM и TTS",
+          "url": "https://aistudio.google.com/apikey"
+        },
+        {
+          "name": "OpenRouter",
+          "guide": "Create Key · ключ OpenRouter, не отдельной модели",
+          "url": "https://openrouter.ai/settings/keys"
+        },
+        {
+          "name": "Cloudflare",
+          "guide": "Create Token → Workers AI с правом запуска моделей · LLM и STT",
+          "url": "https://dash.cloudflare.com/profile/api-tokens"
+        },
+        {
+          "name": "Cloudflare · Account ID",
+          "guide": "В обзоре аккаунта скопируйте Account ID, не Zone ID",
+          "url": "https://dash.cloudflare.com/"
+        },
+        {
+          "name": "OpenCode",
+          "guide": "Console → рабочее пространство → API Keys",
+          "url": "https://opencode.ai/console"
+        },
+        {
+          "name": "Azure Speech",
+          "guide": "Ресурс Speech → Ключи и конечная точка → ключ и регион",
+          "url": "https://portal.azure.com/"
+        },
+        {
+          "name": "OpenAI",
+          "guide": "Create new secret key · нужен доступ к API",
+          "url": "https://platform.openai.com/api-keys"
+        },
+        {
+          "name": "DeepSeek",
+          "guide": "API keys → Create new API key",
+          "url": "https://platform.deepseek.com/api_keys"
+        },
+        {
+          "name": "Mistral",
+          "guide": "API Keys → Create new key",
+          "url": "https://console.mistral.ai/api-keys"
+        },
+        {
+          "name": "xAI",
+          "guide": "Выберите команду → API Keys",
+          "url": "https://console.x.ai/"
+        },
+        {
+          "name": "Cerebras",
+          "guide": "Cerebras Inference → API Keys",
+          "url": "https://cloud.cerebras.ai/"
+        },
+        {
+          "name": "Together",
+          "guide": "Настройки проекта → API Keys",
+          "url": "https://api.together.ai/settings/api-keys"
+        },
+        {
+          "name": "Fireworks",
+          "guide": "Settings → API Keys",
+          "url": "https://app.fireworks.ai/settings/users/api-keys"
+        },
+        {
+          "name": "NVIDIA",
+          "guide": "Откройте модель → Get API Key",
+          "url": "https://build.nvidia.com/"
+        },
+        {
+          "name": "HuggingFace",
+          "guide": "Токен с правом Make calls to Inference Providers",
+          "url": "https://huggingface.co/settings/tokens"
+        },
+        {
+          "name": "Perplexity",
+          "guide": "По инструкции откройте консоль API → API Keys",
+          "url": "https://docs.perplexity.ai/getting-started/quickstart"
+        },
+        {
+          "name": "Anthropic",
+          "guide": "Claude Console → API Keys",
+          "url": "https://console.anthropic.com/settings/keys"
+        },
+        {
+          "name": "Moonshot",
+          "guide": "Международная консоль Moonshot → API Keys",
+          "url": "https://platform.moonshot.ai/console/api-keys"
+        },
+        {
+          "name": "Alibaba",
+          "guide": "Model Studio → API Key для региона Singapore",
+          "url": "https://www.alibabacloud.com/help/en/model-studio/get-api-key"
+        },
+        {
+          "name": "GitHub",
+          "guide": "Fine-grained token → Models: Read",
+          "url": "https://github.com/settings/personal-access-tokens/new"
+        },
+        {
+          "name": "Zai",
+          "guide": "Z.AI → API Management → API Keys",
+          "url": "https://docs.z.ai/guides/overview/quick-start"
+        }
+      ]
+    },
+    {
       "section": "Ключи основных сервисов",
       "key": "key_groq",
       "type": "password",
       "label": "Groq · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Create API Key · один ключ для LLM и Whisper. Ссылка ↗ в разделе «Где получить API-ключи» (console.groq.com)."
     },
     {
       "section": "Ключи основных сервисов",
       "key": "key_gemini",
       "type": "password",
       "label": "Gemini · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Google AI Studio → создать ключ для LLM и TTS. Ссылка ↗ в разделе «Где получить API-ключи» (aistudio.google.com)."
     },
     {
       "section": "Ключи основных сервисов",
       "key": "key_openrouter",
       "type": "password",
       "label": "OpenRouter · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Create Key · ключ OpenRouter, не отдельной модели. Ссылка ↗ в разделе «Где получить API-ключи» (openrouter.ai)."
     },
     {
       "section": "Ключи основных сервисов",
       "key": "key_cloudflare",
       "type": "password",
       "label": "Cloudflare · Workers AI Token",
-      "default": ""
+      "default": "",
+      "hint": "Create Token → Workers AI с правом запуска моделей · LLM и STT. Ссылка ↗ в разделе «Где получить API-ключи» (dash.cloudflare.com)."
     },
     {
       "section": "Ключи основных сервисов",
       "key": "account",
       "type": "password",
       "label": "Cloudflare · Account ID (32 символа)",
-      "default": ""
+      "default": "",
+      "hint": "В обзоре аккаунта скопируйте Account ID, не Zone ID. Ссылка ↗ в разделе «Где получить API-ключи» (dash.cloudflare.com)."
     },
     {
       "section": "Ключи основных сервисов",
       "key": "key_opencode",
       "type": "password",
       "label": "OpenCode · ключ Console (доступ зависит от тарифа)",
-      "default": ""
+      "default": "",
+      "hint": "Console → рабочее пространство → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (opencode.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_openai",
       "type": "password",
       "label": "OpenAI · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Create new secret key · нужен доступ к API. Ссылка ↗ в разделе «Где получить API-ключи» (platform.openai.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_deepseek",
       "type": "password",
       "label": "DeepSeek · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "API keys → Create new API key. Ссылка ↗ в разделе «Где получить API-ключи» (platform.deepseek.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_mistral",
       "type": "password",
       "label": "Mistral · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "API Keys → Create new key. Ссылка ↗ в разделе «Где получить API-ключи» (console.mistral.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_xai",
       "type": "password",
       "label": "xAI · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Выберите команду → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (console.x.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_cerebras",
       "type": "password",
       "label": "Cerebras · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Cerebras Inference → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (cloud.cerebras.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_together",
       "type": "password",
       "label": "Together · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Настройки проекта → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (api.together.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_fireworks",
       "type": "password",
       "label": "Fireworks · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Settings → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (app.fireworks.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_nvidia",
       "type": "password",
       "label": "NVIDIA · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Откройте модель → Get API Key. Ссылка ↗ в разделе «Где получить API-ключи» (build.nvidia.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_huggingface",
       "type": "password",
       "label": "HuggingFace · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Токен с правом Make calls to Inference Providers. Ссылка ↗ в разделе «Где получить API-ключи» (huggingface.co)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_perplexity",
       "type": "password",
       "label": "Perplexity · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "По инструкции откройте консоль API → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (docs.perplexity.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_anthropic",
       "type": "password",
       "label": "Anthropic · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Claude Console → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (console.anthropic.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_moonshot",
       "type": "password",
       "label": "Moonshot · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Международная консоль Moonshot → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (platform.moonshot.ai)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_alibaba",
       "type": "password",
       "label": "Alibaba · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Model Studio → API Key для региона Singapore. Ссылка ↗ в разделе «Где получить API-ключи» (www.alibabacloud.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_github",
       "type": "password",
       "label": "GitHub · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Fine-grained token → Models: Read. Ссылка ↗ в разделе «Где получить API-ключи» (github.com)."
     },
     {
       "section": "Ключи других сервисов",
       "key": "key_zai",
       "type": "password",
       "label": "Zai · API-ключ",
-      "default": ""
+      "default": "",
+      "hint": "Z.AI → API Management → API Keys. Ссылка ↗ в разделе «Где получить API-ключи» (docs.z.ai)."
     },
     {
       "section": "Переключение",
@@ -908,7 +1076,8 @@
       "key": "key_azure",
       "type": "password",
       "label": "Ключ Azure Speech",
-      "default": ""
+      "default": "",
+      "hint": "Ресурс Speech → Ключи и конечная точка → ключ и регион. Ссылка ↗ в разделе «Где получить API-ключи» (portal.azure.com)."
     },
     {
       "section": "Озвучка (TTS)",

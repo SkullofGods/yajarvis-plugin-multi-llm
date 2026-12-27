@@ -12,7 +12,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y lua5.4 zip
       - run: |
           node manifest.mjs
-          git diff --exit-code -- plugin.json
+          git diff --exit-code -- plugin.json API-KEYS.md
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./plugin.json').version")"
           lua5.4 test.lua
           zip -j jarvis-plugin.zip plugin.json main.lua icon.svg

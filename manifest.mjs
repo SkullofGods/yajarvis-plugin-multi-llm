@@ -26,6 +26,41 @@ for(let i=1;i<=6;i++) {
     {section,key:`model${i}`,type:'text',label:'Свой ID модели (необязательно)',hint:'Заменяет выбранный ID у того же сервиса. При смене сервиса очистите поле.',default:''},
     {section,key:`tools${i}`,type:'bool',label:'Инструменты YaJarvis',hint:'Выключите для моделей без поддержки вызова функций.',default:true});
 }
+// PluginCollection renders a browser link for row.url. These are help links only,
+// never HTTP destinations or credentials used by the Lua runtime.
+const help = {
+  Groq: ['https://console.groq.com/keys','Create API Key · один ключ для LLM и Whisper'],
+  Gemini: ['https://aistudio.google.com/apikey','Google AI Studio → создать ключ для LLM и TTS'],
+  OpenRouter: ['https://openrouter.ai/settings/keys','Create Key · ключ OpenRouter, не отдельной модели'],
+  Cloudflare: ['https://dash.cloudflare.com/profile/api-tokens','Create Token → Workers AI с правом запуска моделей · LLM и STT'],
+  'Cloudflare · Account ID': ['https://dash.cloudflare.com/','В обзоре аккаунта скопируйте Account ID, не Zone ID'],
+  OpenCode: ['https://opencode.ai/console','Console → рабочее пространство → API Keys'],
+  'Azure Speech': ['https://portal.azure.com/','Ресурс Speech → Ключи и конечная точка → ключ и регион'],
+  OpenAI: ['https://platform.openai.com/api-keys','Create new secret key · нужен доступ к API'],
+  DeepSeek: ['https://platform.deepseek.com/api_keys','API keys → Create new API key'],
+  Mistral: ['https://console.mistral.ai/api-keys','API Keys → Create new key'],
+  xAI: ['https://console.x.ai/','Выберите команду → API Keys'],
+  Cerebras: ['https://cloud.cerebras.ai/','Cerebras Inference → API Keys'],
+  Together: ['https://api.together.ai/settings/api-keys','Настройки проекта → API Keys'],
+  Fireworks: ['https://app.fireworks.ai/settings/users/api-keys','Settings → API Keys'],
+  NVIDIA: ['https://build.nvidia.com/','Откройте модель → Get API Key'],
+  HuggingFace: ['https://huggingface.co/settings/tokens','Токен с правом Make calls to Inference Providers'],
+  Perplexity: ['https://docs.perplexity.ai/getting-started/quickstart','По инструкции откройте консоль API → API Keys'],
+  Anthropic: ['https://console.anthropic.com/settings/keys','Claude Console → API Keys'],
+  Moonshot: ['https://platform.moonshot.ai/console/api-keys','Международная консоль Moonshot → API Keys'],
+  Alibaba: ['https://www.alibabacloud.com/help/en/model-studio/get-api-key','Model Studio → API Key для региона Singapore'],
+  GitHub: ['https://github.com/settings/personal-access-tokens/new','Fine-grained token → Models: Read'],
+  Zai: ['https://docs.z.ai/guides/overview/quick-start','Z.AI → API Management → API Keys'],
+};
+const directory = Object.entries(help).map(([name,[url,guide]])=>{
+  assert.equal(new URL(url).protocol,'https:');
+  return {name,guide,url};
+});
+settings.push({section:'Где получить API-ключи',key:'key_directory',type:'table',label:'Где получить · откройте ↗ у нужного сервиса',
+  hint:'Это справочник. Ключи вводите только в полях паролей в настройках плагина, без Bearer и кавычек.',
+  columns:[{key:'name',label:'Сервис'},{key:'guide',label:'Где получить'}],
+  fields:[{key:'name',label:'Сервис',type:'text'},{key:'guide',label:'Где получить',type:'text'},{key:'url',label:'Ссылка на сайт',type:'text'}],
+  max_items:directory.length,default:directory});
 for (const [i,name] of Object.keys(endpoints).entries()) {
   const section = i<5?'Ключи основных сервисов':'Ключи других сервисов';
   settings.push({section,key:`key_${name.toLowerCase()}`,type:'password',label:name+(name==='Cloudflare'?' · Workers AI Token':name==='OpenCode'?' · ключ Console (доступ зависит от тарифа)':' · API-ключ'),default:''});
@@ -49,12 +84,20 @@ settings.push(
   {section:tts,key:'key_azure',type:'password',label:'Ключ Azure Speech',default:''},
   {section:tts,key:'azure_region',type:'text',label:'Регион Azure Speech',hint:'Укажите регион ресурса, например westeurope.',default:''},
   {section:tts,key:'azure_voice',type:'select',label:'Голос Azure',options:['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural'],default:'ru-RU-DmitryNeural'});
+const passwords = settings.filter(f=>f.type==='password');
+assert.equal(passwords.length,directory.length);
+for(const field of passwords) {
+  const name = field.key==='account'?'Cloudflare · Account ID':field.key==='key_azure'?'Azure Speech':Object.keys(endpoints).find(n=>'key_'+n.toLowerCase()===field.key);
+  const [url,guide]=help[name];
+  field.hint=`${guide}. Ссылка ↗ в разделе «Где получить API-ключи» (${new URL(url).hostname}).`;
+}
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.2.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.3.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
   actions:[{id:'check',label:'Проверить LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 writeFileSync('plugin.json',JSON.stringify(manifest,null,2)+'\n');
+writeFileSync('API-KEYS.md','# Где получить API-ключи\n\nВойдите в нужный сервис. Вставьте ключ без `Bearer` и кавычек в поле пароля Multi LLM, не в справочник. Для Azure Speech поле ключа находится в разделе «Озвучка (TTS)».\n\n| Сервис | Действие | Ссылка |\n|---|---|---|\n'+directory.map(({name,guide,url})=>`| ${name} | ${guide} | [Где получить ↗](${url}) |`).join('\n')+'\n');
 console.log(`${Object.keys(endpoints).length} providers, ${options.length-1-Object.keys(endpoints).length} presets`);
