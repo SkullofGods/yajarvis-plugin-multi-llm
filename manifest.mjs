@@ -80,6 +80,7 @@ for(const [section,kind,models] of [
   for(let i=1;i<=3;i++) settings.push({section,key:kind+i,label:i===1?'Основной сервис':`Резерв ${i-1}`,type:'select',options:[...models,'Выкл'],default:i===1?models[0]:'Выкл'});
 }
 settings.push(
+  {section:stt,key:'whisper_mode',type:'bool',label:'Шёпот · анализ вопроса',hint:'Нужен плагин «Шёпот». Ему локально передаются первые 4 секунды записи. Используйте Multi LLM для STT и TTS.',default:false},
   {section:stt,key:'language',type:'text',label:'Язык Groq (код ISO или auto)',default:'ru'},
   {section:tts,key:'gemini_voice',type:'select',label:'Голос Gemini',options:['Kore','Puck','Charon','Fenrir','Aoede','Leda','Orus','Zephyr','Sulafat','Schedar','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager'],default:'Kore'},
   {section:tts,key:'voice_style',type:'select',label:'Манера речи Gemini',options:['Обычная',...[...lua.matchAll(/^  \['([^']+)'\]='.+',$/gm)].map(m=>m[1]),'Свой стиль'],default:'Обычная',hint:'Меняет подачу, а не текст ответа. На Azure не действует.'},
@@ -91,16 +92,19 @@ const passwords = settings.filter(f=>f.type==='password');
 assert.equal(passwords.length,directory.length);
 for(const field of passwords) {
   const name = field.key==='account'?'Cloudflare · Account ID':field.key==='key_azure'?'Azure Speech':Object.keys(endpoints).find(n=>'key_'+n.toLowerCase()===field.key);
-  const [url,guide]=help[name];
-  field.hint=`${guide}. Ссылка ↗ в разделе «Где получить API-ключи» (${new URL(url).hostname}).`;
+  const [,guide]=help[name];
+  field.hint=guide;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.8.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.9.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
-  category:'assistant',icon:'icon.svg',provides:['llm','stt','tts'],permissions:['network'],
+  category:'assistant',icon:'icon.svg',provides:['llm','stt','tts','events'],permissions:['network','plugins','events'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com'],
   actions:[{id:'routercheap-models',label:'GPT в RouterCheap'},{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
-writeFileSync('plugin.json',JSON.stringify(manifest,null,2)+'\n');
+// Community catalog downloads at most 32 KiB from the release tag.
+const packed=JSON.stringify(manifest)+'\n';
+assert(Buffer.byteLength(packed)<32768,'Manifest exceeds catalog limit');
+writeFileSync('plugin.json',packed);
 writeFileSync('API-KEYS.md','# Где получить API-ключи\n\nВойдите в нужный сервис. Вставьте ключ без `Bearer` и кавычек в поле пароля Multi LLM, не в справочник. Для Azure Speech поле ключа находится в разделе «Озвучка (TTS)».\n\n| Сервис | Действие | Ссылка |\n|---|---|---|\n'+directory.map(({name,guide,url})=>`| ${name} | ${guide} | [Где получить ↗](${url}) |`).join('\n')+'\n');
 console.log(`${Object.keys(endpoints).length} providers, ${options.length-1-Object.keys(endpoints).length} presets`);

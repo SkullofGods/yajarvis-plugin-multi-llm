@@ -180,6 +180,13 @@ local function request(r, req, ms, test)
 end
 
 local function run(req, test)
+  if req.tools then
+    local visible={}
+    for _,t in ipairs(req.tools) do
+      if t['function'].name~='whisper_mode_probe' then visible[#visible+1]=t end
+    end
+    if #visible~=#req.tools then req.tools=visible end
+  end
   local s, report = jarvis.settings, {}
   local now = jarvis.now()
   local deadline = now + 18000
@@ -376,6 +383,10 @@ local function synthesize(name, req, s, ms)
     for _,v in ipairs(fantasy) do
       if selected=='rpg-'..v[1] then voice,style=v[3],v[4]; break end
     end
+    if req.ranger then
+      voice='Kore'
+      style='Отвечай настоящим воздушным шёпотом, без голоса. Очень тихо, близко к микрофону, как осторожная следопытка в ночном лесу. Сохраняй разборчивость.'
+    end
     if name==extended then
       local library=selected:match('^lib%-([%w_.%-]+)$')
       local part={type='text',text=req.text}
@@ -508,7 +519,69 @@ routercheap_models=function(req,timeout)
   return {prompt={step='model-id',type='select',label='GPT в RouterCheap · выберите, чтобы узнать ID',options=options}}
 end
 
+-- Only the next spoken reply can consume a decision. Expire it on cancellation.
+local pending
+local function transcribe_turn(req)
+  pending=nil
+  local reply=speech('stt',req,false)
+  if not jarvis.settings.whisper_mode or reply.text=='' or not jarvis.plugins then return reply end
+  local text=jarvis.norm(reply.text)
+  local force=text:find('ответь шепотом',1,true) or text:find('скажи шепотом',1,true)
+  local ok,r=pcall(jarvis.plugins.call,'whisper-mode','whisper_mode_probe',
+    {wav=req.audio_b64:sub(1,171000),force=not not force},{timeout_ms=1500})
+  if ok and r.ok and type(r.result)=='table' then
+    if r.result.quiet==true then
+      pending={expires=jarvis.now()+55000, gain=math.max(5,math.min(50,tonumber(r.result.gain) or 20)),ranger=r.result.ranger==true}
+    end
+  else jarvis.log('Шёпот: проверьте, что плагин whisper-mode установлен и включён.') end
+  return reply
+end
+
+-- Eight base64 characters contain three little-endian signed PCM16 samples.
+-- Re-encode small blocks directly so the 12 MiB Lua VM never holds a PCM table.
+local function attenuate(audio,percent)
+  local alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  local decode,encode={[61]=0},{}
+  for i=1,64 do decode[alphabet:byte(i)]=i-1;encode[i-1]=alphabet:byte(i) end
+  local function scale(n)
+    return math.floor((((n+32768)%65536)-32768)*percent/100+0.5)&65535
+  end
+  local blocks,part={},{}
+  local source=audio..'===='
+  local pad=audio:sub(-2)=='==' and 2 or (audio:sub(-1)=='=' and 1 or 0)
+  for i=1,#audio,8 do
+    local a,b,c,d,e,f,g,h=source:byte(i,i+7)
+    local x=decode[a]<<18 | decode[b]<<12 | decode[c]<<6 | decode[d]
+    local y=decode[e]<<18 | decode[f]<<12 | decode[g]<<6 | decode[h]
+    local p=scale((x>>16) | (x&65280))
+    local q=scale((x&255) | ((y>>8)&65280))
+    local r=scale((y>>8&255) | (y&255)<<8)
+    x=(p&255)<<16 | p&65280 | q&255
+    y=(q>>8)<<16 | (r&255)<<8 | r>>8
+    part[#part+1]=string.char(encode[x>>18],encode[x>>12&63],encode[x>>6&63],encode[x&63],
+      encode[y>>18],encode[y>>12&63],encode[y>>6&63],encode[y&63])
+    if #part==384 then blocks[#blocks+1]=table.concat(part);part={} end
+  end
+  blocks[#blocks+1]=table.concat(part)
+  return table.concat(blocks):sub(1,#audio-pad)..string.rep('=',pad)
+end
+
+local function speak_turn(req,render)
+  local mode=pending
+  pending=nil
+  if not mode or jarvis.now()>mode.expires then return render(req) end
+  if mode.ranger and enabled(jarvis.settings,'Gemini') and trim(jarvis.settings.key_gemini)~='' then
+    req.voice='gem-Kore'; req.ranger=true
+  end
+  local result=render(req)
+  result.audio=attenuate(result.audio,mode.gain)
+  return result
+end
+
+local function render_voice(req) return speech('tts',req,false) end
+
 local function configure(settings)
+  pending=nil
   cooldown = {}
   single_gpt=nil
   active_voice=nil
@@ -520,8 +593,9 @@ return {
   init = function() configure(jarvis.settings) end,
   configure = configure,
   chat = function(req) return run(req, false) end,
-  transcribe = function(req) return speech('stt',req,false) end,
-  speak = function(req) return speech('tts',req,false) end,
+  transcribe = transcribe_turn,
+  on_event = function(ev) if ev.type=='dialog.ended' then pending=nil end end,
+  speak = function(req) return speak_turn(req,render_voice) end,
   voices = voices,
   panel_action = function(req)
     if req.action=='routercheap-models' then return routercheap_models(req) end
