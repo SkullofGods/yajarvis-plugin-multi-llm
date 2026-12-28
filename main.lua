@@ -246,6 +246,13 @@ local function post(url, opts, ms)
   return jarvis.json.decode(res.body)
 end
 
+local router_stt={
+  ['MAI 2.5']='mai-transcribe-2.5',
+  ['GPT-4o mini']='gpt-4o-mini-transcribe',
+  ['Voxtral 3.1']='voxtral-mini-transcribe-3-1',
+}
+local last_stt='Ещё не было голосовых запросов.'
+
 local function recognize(name, req, s, ms)
   local data, err
   if name == 'Cloudflare Whisper' then
@@ -258,20 +265,23 @@ local function recognize(name, req, s, ms)
       body_base64=req.audio_b64}, ms)
     data = data and data.result
   else
-    local key = trim(s.key_groq)
+    local model=router_stt[name]
+    local key = model and trim(s.router_stt_key) or trim(s.key_groq)
     if key == '' then return nil, 'нет ключа' end
+    if not model and name~='Groq Whisper Turbo' and name~='Groq Whisper V3' then return nil,'неизвестная модель' end
     local fields = {
       {name='file', filename='speech.wav', content_type='audio/wav', data_base64=req.audio_b64},
-      {name='model', value=name=='Groq Whisper Turbo' and 'whisper-large-v3-turbo' or 'whisper-large-v3'},
+      {name='model', value=model or (name=='Groq Whisper Turbo' and 'whisper-large-v3-turbo' or 'whisper-large-v3')},
       {name='response_format', value='json'},
     }
     local lang = trim(s.language or 'ru')
     if lang ~= '' and lang ~= 'auto' then fields[#fields+1]={name='language',value=lang} end
-    data, err = post('https://api.groq.com/openai/v1/audio/transcriptions',
+    local endpoint=model and 'https://router.cheap/v1/audio/transcriptions' or 'https://api.groq.com/openai/v1/audio/transcriptions'
+    data, err = post(endpoint,
       {headers={Authorization='Bearer '..key},multipart=fields}, ms)
   end
   -- An empty transcript means silence, not a reason to send the recording again.
-  if not data or type(data.text) ~= 'string' then return nil, err or 'нет текста' end
+  if type(data)~='table' or data.error or type(data.text) ~= 'string' then return nil, err or 'нет текста' end
   return {text=trim(data.text)}
 end
 
@@ -504,10 +514,19 @@ local function speech(kind, req, test, started)
   end
   for i,name in ipairs(queue) do
     local ms = math.min(20000,math.floor((deadline-jarvis.now())/(#queue-i+1)))
+    if kind=='stt' and i<#queue and not test then
+      ms=math.min(ms,(tonumber(s.stt_timeout) or 6)*1000)
+    end
     if ms<1000 then break end
+    local began=jarvis.now()
     local ok, result, reason = pcall(kind=='stt' and recognize or synthesize, name, req, s, ms)
     if not ok then result, reason=nil, 'формат ответа' end
     report[#report+1]=name..': '..(result and 'OK' or reason)
+    if kind=='stt' then
+      local note=not test and result and result.text=='' and ' · пустая фраза' or ''
+      report[#report]=report[#report]..' · '..(jarvis.now()-began)..' мс'..note
+      if not test then last_stt=table.concat(report,'; ') end
+    end
     if result then
       cooldown[name]=nil
       if not test then return result end
@@ -518,6 +537,7 @@ local function speech(kind, req, test, started)
   end
   local info = #report>0 and table.concat(report,'; ') or 'Выберите сервис'
   if test then return {message=info} end
+  if kind=='stt' then last_stt=info end
   error(kind..': '..info)
 end
 
@@ -710,6 +730,7 @@ local function render_voice(req)
 end
 
 local function configure(settings)
+  last_stt='После изменения настроек ещё не было голосовых запросов.'
   vault_url=server_url(settings)
   pending=nil
   cooldown = {}
@@ -734,6 +755,7 @@ return {
   speak = function(req) return speak_turn(req,render_voice) end,
   voices = voices,
   panel_action = function(req)
+    if req.action=='stt-status' then return {message=last_stt} end
     if req.action=='quiet-status' then return {message=quiet_status} end
     if req.action=='routercheap-models' then return routercheap_models(req) end
     if req.action=='check-vault' then

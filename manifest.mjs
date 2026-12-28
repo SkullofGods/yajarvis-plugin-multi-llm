@@ -74,14 +74,15 @@ settings.push(
   {section:'Переключение',key:'pause',type:'range',min:0,max:300,step:5,default:45,unit:'с',label:'Пропуск модели после сбоя'});
 const stt='Распознавание (STT)', tts='Озвучка (TTS)';
 for(const [section,kind,models] of [
-  [stt,'stt',['Groq Whisper Turbo','Groq Whisper V3','Cloudflare Whisper']],
+  [stt,'stt',['Groq Whisper Turbo','Groq Whisper V3','Cloudflare Whisper','MAI 2.5','GPT-4o mini','Voxtral 3.1']],
   [tts,'tts',['Gemini 2.5 Flash TTS','СВОЙ','Gemini 3.1 Flash TTS','Gemini 3.8 Flash TTS','Azure Speech']]
 ]) {
   for(let i=1;i<=3;i++) settings.push({section,key:kind+i,label:i===1?'Основной сервис':`Резерв ${i-1}`,type:'select',options:[...models,'Выкл'],default:i===1?models[0]:'Выкл'});
 }
 settings.push(
   {section:stt,key:'whisper_mode',type:'bool',label:'Шёпот · анализ вопроса',hint:'Нужен плагин «Шёпот». Ему локально передаются первые 4 секунды записи. Используйте Multi LLM для STT и TTS.',default:false},
-  {section:stt,key:'language',type:'text',label:'Язык Groq (код ISO или auto)',default:'ru'},
+  {section:stt,key:'language',type:'text',label:'Язык Groq и RouterCheap (ru или auto)',default:'ru'},
+  {section:stt,key:'stt_timeout',type:'range',min:2,max:12,step:1,unit:'с',label:'Таймаут STT до резерва',default:6},
   {section:tts,key:'gemini_voice',type:'select',label:'Голос Gemini',options:['Kore','Puck','Charon','Fenrir','Aoede','Leda','Orus','Zephyr','Sulafat','Schedar','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager'],default:'Kore'},
   {section:tts,key:'voice_style',type:'select',label:'Манера речи Gemini',options:['Обычная',...[...lua.matchAll(/^  \['([^']+)'\]='.+',$/gm)].map(m=>m[1]),'Свой стиль'],default:'Обычная',hint:'Меняет подачу, а не текст ответа. На Azure не действует.'},
   {section:tts,key:'voice_direction',type:'text',label:'Свой стиль Gemini',default:'',hint:'Выберите «Свой стиль» и опишите подачу. Например: говори как сонный ведущий ночного радио.'},
@@ -96,13 +97,15 @@ for(const field of passwords) {
   field.hint=guide;
 }
 const manifest = {
-  id:'multi-llm',name:'Multi LLM',version:'1.11.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
+  id:'multi-llm',name:'Multi LLM',version:'1.12.0',kind:'lua',main:'main.lua',api:1,min_core:'0.11.3',
   description:'Распознавание речи, текстовая модель и озвучка с независимыми резервами. Проверки расходуют квоту.',
   category:'assistant',icon:'icon.svg',provides:['llm','stt','tts','events','commands'],permissions:['network','plugins','events','commands'],
   network_allow:[...Object.values(endpoints).map(e=>e.split('/')[0]),'*.tts.speech.microsoft.com','192.168.0.0/16','10.0.0.0/8','172.16.0.0/12'],
   actions:[{id:'routercheap-models',label:'GPT в RouterCheap'},{id:'check',label:'Проверить LLM (короткий запрос)'},{id:'check-tools',label:'Проверить вызов функций LLM'},{id:'check-stt',label:'Проверить STT (тишина)'},{id:'check-tts',label:'Проверить TTS (без воспроизведения)'},{id:'reset',label:'Сбросить паузы'}],settings
 };
 manifest.actions.push({id:'quiet-status',label:'Шёпот: последний ответ'});
+manifest.actions.push({id:'stt-status',label:'STT: последний запрос'});
+settings.push({section:stt,key:'router_stt_key',type:'password',label:'Ключ RouterCheap STT',default:'',hint:'Ключ с router.cheap/keys для MAI, GPT-4o mini и Voxtral.'});
 settings.push({section:tts,key:'router_tts_key',type:'password',label:'СВОЙ · ключ RouterCheap TTS',default:'',hint:'Отдельный sk-… с router.cheap/keys. Голос выберите в «Голос Gemini».'},
   {section:tts,key:'router_tts_model',type:'text',label:'СВОЙ · ID модели RouterCheap',default:'gemini-3.8-flash-lite-tts',hint:'Только PCM16 mono 24 кГц.'});
 const section='Личное хранилище';

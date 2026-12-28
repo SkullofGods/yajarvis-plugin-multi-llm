@@ -196,3 +196,19 @@ own.router_tts_key='voice-only';own.tts2='Gemini 2.5 Flash TTS';p.configure(own)
 responses={fail,gem};assert(p.speak({voice='gem-Puck',text='test'}).audio==pcm.data)
 assert(calls[#calls-1].url==call.url and calls[#calls].opts.headers['x-goog-api-key']=='other')
 print('PASS: custom RouterCheap TTS, isolated key, raw PCM, quiet instructions and fallback')
+own.whisper_mode=false;own.router_stt_key='speech';own.stt_timeout=4
+own.stt1='MAI 2.5';own.stt2='Voxtral 3.1';own.stt3='GPT-4o mini';p.configure(own)
+calls={};responses={fail,fail,{ok=true,body={text='тест'}}}
+assert(p.transcribe(wav).text=='тест')
+for i,id in ipairs({'mai-transcribe-2.5','voxtral-mini-transcribe-3-1','gpt-4o-mini-transcribe'}) do
+  local c=calls[i]
+  assert(c.url=='https://router.cheap/v1/audio/transcriptions' and c.opts.headers.Authorization=='Bearer speech')
+  assert(c.opts.multipart[2].value==id and c.opts.multipart[4].value=='ru')
+  if i<3 then assert(c.opts.timeout_ms==4000) end
+end
+local msg=p.panel_action({action='stt-status'}).message
+assert(msg:find('429') and msg:find('мс') and not msg:find('тест'))
+own.router_stt_key=nil;own.stt2='Groq Whisper Turbo';own.language='auto';p.configure(own)
+responses={silence};assert(p.transcribe(wav).text=='' and #calls==4)
+assert(calls[4].opts.headers.Authorization=='Bearer stt-only' and #calls[4].opts.multipart==3)
+print('PASS: RouterCheap STT models, timeout, diagnostics, key isolation and Groq fallback')
